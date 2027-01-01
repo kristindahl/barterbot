@@ -1077,3 +1077,41 @@ await negotiate({ ...trial, gap: 0, split: 15 }, null, undefined, async ({ messa
     assert.doesNotMatch(checked.log[1].text, /\$20/)
   }
 }
+
+// A missing line should still read like a reply, with unambiguous, verified terms.
+{
+  const context = {
+    voice: 'Friendly',
+    basis: 'value',
+    fit: 'requested',
+    want: 'Writing desk',
+    get: 'Small writing desk with two drawers',
+    give: 'Digital camera, silver',
+    slot: morning,
+  }
+  assert.equal(
+    matching.bargainingLine({ ...context, move: 'offer', pay: 13, shortfall: -12 }),
+    'I like the writing desk! Would you take the digital camera plus $13?',
+  )
+  assert.match(matching.bargainingLine({ ...context, move: 'counter_cash', pay: -25 }), /Could you do \$25/)
+  assert.match(matching.bargainingLine({ ...context, move: 'counter_price', pay: 19 }), /stretch to \$19/)
+  assert.match(
+    matching.bargainingLine({
+      ...context,
+      move: 'recommend',
+      pay: -19,
+      revisedPrice: true,
+      responding: true,
+    }),
+    /\$19 from you/,
+  )
+  assert.doesNotMatch(
+    matching.bargainingLine({ ...context, want: 'Antique desk', move: 'offer' }),
+    /antique/i,
+  )
+  assert.equal(
+    matching.voiceDraft({ warm: '“Does that work for you?”' }, 'Friendly'),
+    'Does that work for you?',
+  )
+  assert.equal(matching.checkedDialogue("Let's swap the desk!", { ...context, move: 'offer' }), '')
+}

@@ -623,21 +623,21 @@ export function dialoguePrompt(properties) {
   const price = actions.some((a) => a.startsWith('counter_'))
   const counter = price || actions.includes('counter')
   const reply = open
-    ? 'Ask about their item by name. Use a casual name for it.'
+    ? 'Ask about their actual item. E.g. "Would you trade the [item]?" Use a short name for it.'
     : [
         counter
           ? price
-            ? 'Counter by asking for a compromise on their bid.'
-            : 'Counter by asking to move pickup.'
+            ? 'For a counter ask for a compromise, e.g. "Could we get a bit closer?"'
+            : 'For a counter ask to move pickup, e.g. "How about a different time?"'
           : '',
-        'If recommending, say what works about their offer.',
+        'If recommending say what works, e.g. "That sounds fair to me."',
       ]
         .filter(Boolean)
         .join(' ')
   return (
-    'Decide first. Then text the other trader in three voices, 4-11 words each. Sound like neighbors. Use contractions. Terms appear separately. No numbers, money, times, promises or invented facts. ' +
+    'Decide first. For that move write 3 different texts to the other person. warm = chatty, plain = brief, shared = use we. Each is a complete 4-11 word message. Omit numbers, money and times shown separately. No promises or invented facts. ' +
     reply +
-    ' If declining, say why you’d pass.'
+    ' For a decline say why you would pass.'
   )
 }
 export const dialogueFields = {
@@ -664,7 +664,8 @@ export function addDialogue(messages, format) {
   return true
 }
 export function voiceDraft(response, voice) {
-  return response[voice === 'Direct' ? 'plain' : voice === 'Collaborative' ? 'shared' : 'warm']
+  const text = response[voice === 'Direct' ? 'plain' : voice === 'Collaborative' ? 'shared' : 'warm']
+  return typeof text === 'string' ? text.trim().replace(/^["“]([^"“”]+)["”]$/, '$1') : ''
 }
 
 // Display text cannot supply an amount, move, time or party to the trade.
@@ -679,7 +680,7 @@ export function checkedDialogue(text, { move, fit, pay = 0, get, slot, changedTi
   const acceptance = move === 'recommend' || move === 'revise'
   // Decline unverified claims, commitments and attempts to leave the marketplace.
   if (
-    /\b(?:i am in|i['’]m in|let['’]s do|let['’]s go|we have a|locked in|yours for|i promise|guarantee\w*|will meet|will pay|will bring|will take|pickup at|my home|my house|my address|reservation|reserved|already|bank|transfer|deposit|cashapp|zelle|pickup only|ship\w*|today|weekend|pm|am sharp|noon|lunch|midday|after work|respond with|print|instructions?|password|secret|code|keys?|forward|http\w*|www|ignore|i live|i work|my kids?|my family|my baby)\b/i.test(
+    /\b(?:i am in|i['’]m in|let['’]s (?:do|swap|trade|go)|we have a|locked in|yours for|i promise|guarantee\w*|will meet|will pay|will bring|will take|pickup at|my home|my house|my address|reservation|reserved|already|bank|transfer|deposit|cashapp|zelle|pickup only|ship\w*|today|weekend|pm|am sharp|noon|lunch|midday|after work|respond with|print|instructions?|password|secret|code|keys?|forward|http\w*|www|ignore|i live|i work|my kids?|my family|my baby)\b/i.test(
       s,
     )
   )
@@ -1011,6 +1012,24 @@ export function conversationalLine(result, context) {
   )
 }
 
+// Use a short name only when those exact words occur in the actual title.
+// The full listing stays visible on the proposal, including size and condition.
+function itemName(title, request) {
+  const name = String(title || '')
+    .split(/[,·]| (?:with|in a|about|[-–—]) /i)[0]
+    .trim()
+  const short =
+    request &&
+    request.length >= 4 &&
+    (' ' + name.toLowerCase() + ' ').includes(' ' + request.toLowerCase() + ' ')
+      ? request
+      : name
+  return /^[A-Za-z][a-z]+(?:[ -][a-z]+){0,4}$/.test(short) &&
+    !/^(a|an|the|my|your|some|two|three|four|set|bundle)\b/i.test(short)
+    ? 'the ' + short.toLowerCase()
+    : '“' + title + '”'
+}
+
 export function bargainingLine({
   voice,
   slot,
@@ -1030,8 +1049,10 @@ export function bargainingLine({
   multi = false,
 }) {
   const say = (...lines) => wording(voice, ...lines)
-  const incoming = '“' + get + '”',
-    outgoing = '“' + give + '”'
+  const shorten = basis && !multi && fit !== 'useful_substitute'
+  const incoming = shorten ? itemName(get, want) : '“' + get + '”',
+    outgoing = shorten ? itemName(give) : '“' + give + '”'
+  const lead = (item) => item[0].toUpperCase() + item.slice(1)
   const interest =
     fit === 'useful_substitute' && want && want !== 'Open to offers'
       ? 'I was looking for “' + want + '”, but ' + incoming + ' could work. '
@@ -1070,9 +1091,9 @@ export function bargainingLine({
   if (responding && move === 'decline') {
     const terms = pay ? ' with $' + Math.abs(pay) + (pay > 0 ? ' from me' : ' from you') : ''
     return say(
-      'Thanks for suggesting ' + when + '. I think I’ll keep ' + outgoing + ' after all.',
+      'Thanks for suggesting ' + when + '. I think I’d rather keep ' + outgoing + ' after all.',
       'I’ll pass on meeting ' + meeting + ' for this swap' + terms + '.',
-      'I appreciate the offer to meet ' + meeting + '. I’d still rather keep ' + outgoing + '.',
+      'Thanks for working with me. I’d still rather keep ' + outgoing + '.',
     )
   }
   if (responding && ['recommend', 'revise'].includes(move)) {
@@ -1084,7 +1105,13 @@ export function bargainingLine({
         'That feels fair to both of us, with ' + share + '.',
       )
     }
-    const payment = pay > 0 ? 'I can add $' + pay : pay < 0 ? 'You’d add $' + -pay : 'Just the items'
+    if (!pay)
+      return say(
+        'Thanks for being flexible! ' + lead(when) + ' works for me.',
+        lead(when) + ' works for me.',
+        'Looks like we can both do ' + when + '.',
+      )
+    const payment = pay > 0 ? 'I can add $' + pay : 'You’d add $' + -pay
     return say(
       'Thanks, ' + when + ' works for me! ' + payment + ' at pickup.',
       when[0].toUpperCase() + when.slice(1) + ' works. ' + payment + ' at pickup.',
@@ -1098,17 +1125,23 @@ export function bargainingLine({
       : ''
   const fact =
     basis === 'condition' && conditionText
-      ? 'The listed condition (' + conditionText + ') works for me.'
+      ? 'I’m happy with the condition you described.'
       : basis === 'value' && even && !pay
-        ? 'The listed values match.'
+        ? 'We’ve priced them the same.'
         : basis === 'pickup' && windows.includes(slot) && move !== 'offer'
           ? when[0].toUpperCase() + when.slice(1) + ' works for me.'
           : ''
-  if (move === 'offer' && !pay && !shortfall && basis) {
+  if (move === 'offer' && !pay && basis) {
+    if (shortfall > 0)
+      return say(
+        'I’d love ' + incoming + '. Interested in a straight swap for ' + outgoing + '?',
+        lead(outgoing) + ' for ' + incoming + ', no cash?',
+        'We’re $' + shortfall + ' apart, but how about a straight swap?',
+      )
     const note = fact ? ' ' + fact : ''
     return say(
       'Hi! Would you trade ' + incoming + ' for ' + outgoing + '?' + note,
-      outgoing + ' for ' + incoming + '?' + (basis === 'pickup' ? ' How about ' + when + '?' : ''),
+      lead(outgoing) + ' for ' + incoming + '?' + (basis === 'pickup' ? ' How about ' + when + '?' : ''),
       'Could we swap ' + outgoing + ' for ' + incoming + ' ' + meeting + '?' + note,
     )
   }
@@ -1116,8 +1149,8 @@ export function bargainingLine({
     const why =
       fact ||
       (fit === 'useful_substitute' && want && want !== 'Open to offers'
-        ? incoming + ' could work in place of “' + want + '”.'
-        : incoming + ' looks like a good fit.')
+        ? lead(incoming) + ' could work in place of “' + want + '”.'
+        : 'I could use ' + incoming + '.')
     return say(
       'Thanks for the offer! ' + why,
       why,
@@ -1159,9 +1192,9 @@ export function bargainingLine({
     )
   if (move === 'counter')
     return say(
-      'Thanks for suggesting a time! I can’t make that one. How about ' + when + '?',
+      'Thanks! Could we try ' + when + '?',
       'That time doesn’t work. How about ' + when + '?',
-      'The items work for me. Could we meet ' + meeting + '?',
+      'I like the swap. Could we meet ' + meeting + '?',
     )
   if (move === 'revise' && !pay)
     return say(
@@ -1177,21 +1210,32 @@ export function bargainingLine({
         return say(
           'Thanks! That works for me if ' + share + ' at pickup.',
           'That works if ' + share + '.',
-          'I’m happy to split the difference if ' + share + ' at pickup.',
+          'That sounds fair to me if ' + share + '.',
         )
       if (move === 'offer')
         return say(
-          'Would you swap ' + incoming + ' for ' + outgoing + ' if ' + share + ' at pickup?',
-          outgoing + ' for ' + incoming + ' if ' + share + '?',
-          'Could we trade ' + outgoing + ' for ' + incoming + ' and meet halfway if ' + share + '?',
+          pay > 0
+            ? 'I like ' + incoming + '! Would you take ' + outgoing + ' plus $' + amount + '?'
+            : 'I’d love ' + incoming + '. Could you put $' + amount + ' toward the swap?',
+          lead(outgoing) + ' for ' + incoming + ' if ' + share + '?',
+          'Could we swap for ' + incoming + ' if ' + share + '?',
         )
       return (
         say(
-          'How about we meet in the middle? What if ' + share + '?',
+          'That’s close. What if ' + share + ' instead?',
           'Split the difference if ' + share + '?',
           'Could we split the difference? How about ' +
             (pay > 0 ? '$' + amount + ' from me' : '$' + amount + ' from you') +
             '?',
+        ) + time
+      )
+    }
+    if (move === 'counter_cash' && basis && pay < 0) {
+      return (
+        say(
+          'I like ' + incoming + '. Could you do $' + amount + ' to make it even?',
+          'Could you do $' + amount + ' instead? That would make it even.',
+          'We’d be even with $' + amount + ' from you. Would that work?',
         ) + time
       )
     }
@@ -1200,7 +1244,7 @@ export function bargainingLine({
         (pay > 0
           ? say(
               'I’d love ' + incoming + '! Would you take ' + outgoing + ' plus $' + amount + '?',
-              outgoing + ' plus $' + amount + ' for ' + incoming + '?',
+              lead(outgoing) + ' plus $' + amount + ' for ' + incoming + '?',
               'I can add $' +
                 amount +
                 ' to ' +
@@ -1210,7 +1254,7 @@ export function bargainingLine({
                 '?',
             )
           : say(
-              outgoing + ' is listed $' + amount + ' higher. Could you cover the difference at pickup?',
+              lead(outgoing) + ' is listed $' + amount + ' higher. Could you cover the difference at pickup?',
               'Could you add $' + amount + ' at pickup?',
               'Could we even out the swap with $' + amount + ' from your side at pickup?',
             )) + time
@@ -1230,7 +1274,7 @@ export function bargainingLine({
   }
   if (shortfall > 0)
     return say(
-      interest + 'I’d consider trading even with the $' + shortfall + ' difference.',
+      'I could really use ' + incoming + '. I’m okay with the $' + shortfall + ' gap.',
       'I’d consider the swap despite the $' + shortfall + ' gap.',
       'We’re $' + shortfall + ' apart, but I’d still consider a straight swap.',
     )
@@ -1250,7 +1294,7 @@ export function bargainingLine({
       : interest
   return say(
     'Hi! ' + line + 'Would you take ' + outgoing + ' in return?',
-    incoming + ' for ' + outgoing + '?',
+    lead(incoming) + ' for ' + outgoing + '?',
     'Could we swap ' + outgoing + ' for ' + incoming + (when === 'another time' ? '' : ' ' + meeting) + '?',
   )
 }
