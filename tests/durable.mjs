@@ -1248,7 +1248,7 @@ await negotiate({ ...trial, gap: 0, split: 15 }, null, undefined, async ({ messa
   const rewrite = async ({ messages, response_format }) => {
     used++
     assert.equal(messages.length, 2)
-    assert.deepEqual(JSON.parse(messages[1].content), { need: ctx.want })
+    assert.deepEqual(JSON.parse(messages[1].content), { need: ctx.want, offered: ctx.get })
     assert.deepEqual(Object.keys(response_format.json_schema.schema.properties), [
       'reply',
       'alternative',
@@ -1288,6 +1288,22 @@ await negotiate({ ...trial, gap: 0, split: 15 }, null, undefined, async ({ messa
     assert.equal(matching.checkedDialogue('I’ll pass. I need a side table ' + reason + '.', chair), '')
   const brief = 'Thanks, I’ll pass. I need a side table instead.'
   assert.equal(matching.checkedDialogue(brief, chair), brief)
+  // Saved, fictional model outputs. Preserve the shortest correct draft verbatim.
+  const blocks = { ...ctx, want: 'Alphabet blocks', get: 'Baby wardrobe bundle' }
+  const drafts = {
+    reply: 'I’ll pass. I’m looking for alphabet blocks, not other toys.',
+    alternative: 'I’ll pass. I need alphabet blocks, so I’ll pass.',
+    brief: 'I need alphabet blocks, so I’ll pass.',
+  }
+  assert.equal(await matching.writeDecline(blocks, '', async () => drafts), drafts.brief)
+  assert.equal(matching.checkedDialogue('I’ll pass. I need a specific style of side table.', chair), '')
+  assert.equal(
+    matching.checkedDialogue('I’ll pass. I’m not interested in wooden puzzles right now.', ctx),
+    '',
+  )
+  assert.equal(matching.checkedDialogue('I need educational toys, so I’ll pass.', ctx), '')
+  const because = 'I’ll pass because I need a side table.'
+  assert.equal(matching.checkedDialogue(because, chair), because)
   const bundle = { ...keep, give: 'Newborn clothes bundle, 0–3 months' }
   assert.deepEqual(JSON.parse(matching.declineRequest(bundle).messages[1].content), {
     keep: 'Newborn clothes bundle',

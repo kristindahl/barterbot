@@ -380,6 +380,7 @@ test('Signed-out dialogue exercises use three normal holds, never send offers an
     if (response_format.json_schema.schema.properties.reply) {
       assert.deepEqual(JSON.parse(messages[1].content), {
         need: 'Alphabet blocks',
+        offered: 'Three-tier nursery cart',
       })
       authored++
       return Response.json({
