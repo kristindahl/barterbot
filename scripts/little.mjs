@@ -40,3 +40,14 @@ for (const page of ['credits', 'privacy', 'terms']) {
       .replaceAll('./#support', 'https://barterbot-market.vercel.app/#support'),
   )
 }
+for (const file of [
+  'demo-access.js',
+  'demo-format.js',
+  'import.html',
+  'import.css',
+  'import.js',
+  'GrokBot-prompt.txt',
+])
+  await copy('public/' + file)
+const { catalog, photoPath } = await import('../public/demo-format.js')
+for (const item of Object.keys(catalog)) await copy('public/' + photoPath(item))

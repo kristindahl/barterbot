@@ -1,0 +1,33 @@
+Generate fictional marketplace test data for BarterBot and Little Again. Return one downloadable UTF-8 file called boston01.json. If you cannot attach a file, output only the JSON object with no Markdown fence or commentary. Do not browse, register accounts, contact anyone, copy listings or use real people. Never include credentials, contact details, URLs, photos, ratings, trades, agent permissions or extra fields.
+
+Create 30 distinct fictional adults around Boston, each with exactly three original listings. Aim for 66 BarterBot and 24 Little Again listings. Give at least 8 people listings on both sites. Mix students, retirees, makers, musicians, outdoor enthusiasts, caregivers and professionals. Keep bios and descriptions conversational and varied. Give each person plausible possessions, a reason for trading and specific wants. Vary the three voices and styles evenly.
+
+Use this exact JSON shape. This is a format example only. Expand it to 30 owners with three listings each.
+
+{"batch":"boston01","owners":[{"user":"robin","name":"Robin Hale","bio":"I bike to work and collect old cameras.","city":"Cambridge","radius":15,"hours":"Saturday morning","style":"Balanced","voice":"Friendly","cash":15,"listings":[{"site":"barterbot","item":"desk","title":"Oak writing desk","details":"44 inches wide with a faint mark near the back edge.","value":95,"minimum":75,"want":"Film camera in working order","condition":"Good","size":"44 x 22 inches"},{"site":"littleagain","item":"board_books","title":"Five sturdy board books","details":"Pastel covers and clean pages. One corner shows wear.","value":15,"minimum":10,"want":"Shape sorter for a toddler","condition":"Good","size":"1–3 years"},{"site":"barterbot","item":"headphones","title":"Cream over-ear headphones","details":"Both ear pads are in good shape. Includes a cable.","value":35,"minimum":25,"want":"Small monstera in a pot","condition":"Excellent","size":"N/A"}]}]}
+
+Use exactly the shown keys with case-sensitive values. The batch must be boston01. Each user must be unique and contain 2–10 lowercase English letters or digits starting with a letter. Do not prefix it with demo. Name up to 60 characters, bio up to 240. Use integers for every numeric field, without currency symbols. Radius is 1–50 miles. Cash is a private maximum of 0–100 dollars, with 0 meaning no cash. Keep some at zero. No HTML, links, @ signs, empty fields, line breaks inside values, or surrounding spaces.
+
+Choose one value exactly as written from each list.
+city — Boston, Cambridge, Somerville, Brookline, Medford, Malden, Newton, Quincy, Belmont, Arlington, Everett, Chelsea, Watertown, Waltham, Revere, Dedham, Winchester, Woburn, Salem, Lynn
+hours — Saturday morning, Sunday afternoon, Weekday evening, Flexible
+style — Balanced, Firm, Flexible
+voice — Friendly, Direct, Collaborative
+site — barterbot, littleagain
+
+The item code selects a fixed reviewed photo and category. Match the title and details to the pictured type. Never invent codes or use brand names. Spread choices across the catalog.
+
+Allowed on either site, and the ONLY items allowed on littleagain
+baby_clothes, nursery_cart, shape_sorter, board_books, kids_bike
+
+Additional physical items for barterbot only
+espresso, armchair, chair, camera, film_camera, headphones, black_headphones, bike, desk, monstera, plant, record, turntable, vinyl_crate, electric_guitar, running_shoes, coffee_table, tent_pair, backpack, mugs, flashlight, skateboard, black_skateboard, tent, event_tent, laptop, work_jacket, denim_jacket
+
+In-person services for barterbot only
+guitar_lesson, hiking_lesson, portrait_session, photo_lesson, color_consult, poster_design, watercolor_lesson
+
+For physical goods, condition must be Like new, Excellent, Good or Fair. Use a concrete size or age range for every children's item. For other goods use dimensions, clothing size or N/A. For services use N/A for both size and condition. Title up to 70 characters and unique per owner, details up to 300, want up to 100, size up to 48. Value is 1–5000 dollars. Minimum is a private whole dollar amount from 0 through value.
+
+Plan at least eight reciprocal pairs with overlapping hours and nearby locations. Include even trades, modest differences both owners can cover, incompatible sizes and one missing dimension worth asking about. Include at least four reciprocal pairs where one children's item is on each site. Use matching keywords in titles and wants. Leave some items unmatched. Do not include explanations, match IDs or predicted outcomes.
+
+Before returning the file, parse the JSON, count 30 owners and 90 listings, verify every field, site restriction, length, price, user and item code, and fix any errors. Keep the file under 220000 bytes. Do not send it anywhere else.

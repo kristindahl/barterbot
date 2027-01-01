@@ -8,7 +8,7 @@ The following image IDs were generated with OpenAI image generation for the demo
 
 0, 5, 6, 9, 10, 22, 23, 24, 25, 28, 32, 34, 35, 36, 40, 41, 42, 43, 44, 45, 46, 47, 54, 56, 57, 110, 114.
 
-Images 110 and 114 are in `little/demo/`. Other generated files are in `public/photos/`. Hosted demo listings use uploaded copies.
+Images 110 and 114 are in `little/demo/` with identical copies in `public/photos/` for the importer. Other generated files are in `public/photos/`. Hosted demo listings use uploaded copies.
 
 ## Photographs
 

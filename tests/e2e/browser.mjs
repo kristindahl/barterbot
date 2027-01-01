@@ -46,6 +46,7 @@ export async function visitor(browser, width = 1230) {
     try {
       if (req.method() === 'OPTIONS') return send({})
       if (url.origin === endpoint.origin) {
+        if (path === '/functions/v1/demo-import') return send({ ok: false }, 403)
         if (path === endpoint.pathname) {
           const body = req.postDataJSON()
           const result = await local(body, req.headers().authorization?.slice(7))

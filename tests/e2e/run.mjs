@@ -7,6 +7,7 @@ const files = [
   'gateway',
   'market',
   'meter',
+  'e2e/import',
   'e2e/flows',
   'e2e/cash',
   'e2e/ui',

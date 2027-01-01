@@ -1,4 +1,4 @@
-const endpoint = 'https://project-ref.invalid/functions/v1/market'
+export const endpoint = 'https://project-ref.invalid/functions/v1/market'
 const key = 'bb-session'
 let refresh
 export const token = () => JSON.parse(sessionStorage.getItem(key) || '{}').token

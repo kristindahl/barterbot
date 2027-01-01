@@ -1,3 +1,4 @@
+import { showImporter } from './demo-access.js'
 import {
   recap,
   whyItem,
@@ -507,9 +508,11 @@ function memberMenu() {
       ${btn('preferences', 'Agent settings', 'plain')}
       ${btn('notices', 'Notifications', 'plain')}
       ${btn('security', 'Account access and deletion', 'plain')}
+      <a id="import-tool" hidden href="./import.html">Import demo accounts</a>
     </div><p class="practice-note">One account for Little Again and BarterBot. Changes apply to both sites.</p>
     ${btn('logout', 'Sign out', 'line')}`,
   )
+  showImporter($('#import-tool'))
 }
 function editProfile() {
   show(

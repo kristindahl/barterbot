@@ -153,3 +153,7 @@ For a live browser negotiation when the Gateway is unavailable, a compatible ins
 - Deploy backend/index.ts together with backend/away.js, public/matching.js as matching.js and public/areas.js as areas.js to the Supabase Edge Function named market. The function accepts anonymous browse and registration requests and verifies user tokens internally for member actions. The service role stays inside the Supabase function. The worker authenticates separately as described in [durability and recovery](DURABILITY.md).
 - Photos are public, including previously shared URLs after archiving. Archiving hides a listing from discovery. The beta limits members to 24 listings and six photos per listing. Assign a human moderator and finalize retention and policy review before opening to a large audience. The current catalog is designed for a small beta.
 - To preview the UI locally, run `python3 -m http.server 4190 --bind 127.0.0.1 --directory public`. The public checkout uses a reserved .invalid backend until you configure it. Use an isolated backend for automated test writes. A static server does not provide the Vercel inference function.
+
+## Import fictional test accounts
+
+See the [operator instructions](DEMO-IMPORT.md) and [GrokBot prompt](public/GrokBot-prompt.txt). One file covers both sites. Imports create no paid model requests.

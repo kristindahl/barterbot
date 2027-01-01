@@ -48,3 +48,7 @@ group by background, settled;
 ## Managed demo accounts
 
 Public examples use fictional data. The isolated tests create their own fixtures. No account credentials or data exports are distributed. For your own deployment, use accounts you control and keep fictional listings visibly marked as demos.
+
+## Import fictional test accounts
+
+See the [operator instructions](DEMO-IMPORT.md) and [GrokBot prompt](public/GrokBot-prompt.txt). One file covers both sites. Imports create no paid model requests.

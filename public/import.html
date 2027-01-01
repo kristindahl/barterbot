@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; connect-src 'self' https:; base-uri 'none'; form-action 'none'; object-src 'none'"
+    />
+    <title>Demo accounts · BarterBot &amp; Little Again</title>
+    <link rel="stylesheet" href="import.css" />
+    <script type="module" src="import.js"></script>
+  </head>
+  <body>
+    <header><a href="./" id="home">← Marketplace</a><b>BarterBot &amp; Little Again</b></header>
+    <main>
+      <h1>Import demo accounts</h1>
+      <p id="access" role="status">Checking account access…</p>
+      <section hidden id="workspace">
+        <p>
+          One login works on both sites. Each listing appears on its chosen site with a Demo badge. These
+          accounts can only trade with other demo members.
+        </p>
+        <div class="toolbar">
+          <label>Choose a JSON file<input type="file" id="pick" accept=".json,application/json" /></label
+          ><a href="GrokBot-prompt.txt" download>Download GrokBot prompt ↓</a>
+        </div>
+        <p role="alert" id="notice"></p>
+        <div hidden id="preview">
+          <h2 id="totals"></h2>
+          <p id="summary"></p>
+          <div id="people"></div>
+          <div id="manage">
+            <h2>Manage this batch</h2>
+            <p>
+              Importing uses no AI credits. Offline negotiation starts off. You can enable it later in an
+              individual account’s agent settings. Both sites share a $1 monthly hosted AI limit.
+            </p>
+            <button id="save">Save private logins</button>
+            <p id="help"></p>
+            <label for="confirm">Confirmation</label
+            ><input id="confirm" type="text" autocomplete="off" spellcheck="false" />
+            <div class="actions">
+              <button id="publish" disabled>Import accounts</button
+              ><button id="remove" disabled>Remove accounts</button>
+            </div>
+          </div>
+        </div>
+        <p id="progress" role="status"></p>
+      </section>
+    </main>
+  </body>
+</html>

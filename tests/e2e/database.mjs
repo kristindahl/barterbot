@@ -179,8 +179,8 @@ function issue(user) {
   renew.set(refresh_token, access_token)
   return { data: { user, session: { access_token, refresh_token } } }
 }
-async function addUser({ email, password, identities = [] }) {
-  const user = { id: crypto.randomUUID(), email, identities }
+async function addUser({ email, password, identities = [], app_metadata = {} }) {
+  const user = { id: crypto.randomUUID(), email, identities, app_metadata }
   await run('insert into auth.users(id) values($1)', [user.id])
   users.set(user.id, { user, password })
   return { data: { user } }
@@ -219,7 +219,7 @@ const storage = {
     return {}
   },
 }
-function client() {
+export function client() {
   let localToken
   return {
     ...database,

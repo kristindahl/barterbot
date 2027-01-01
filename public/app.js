@@ -1,3 +1,4 @@
+import { showImporter } from './demo-access.js'
 import {
   recap,
   whyItem,
@@ -994,8 +995,9 @@ function account() {
     `<div class="seller">${avatar(0)}<h2>${esc(u.name)}</h2></div><small>@${esc(handle)}</small>${privateEmail()}<p>${esc(u.bio)}</p>${external(u.url)}
  <div class="thumbs">${u.portfolio.map((n) => img(n)).join('')}</div>
  ${b('my-ratings', 'My ratings & reviews', 'outline wide gap')}${b('profile', 'Edit profile and portfolio', 'outline wide gap')}${b('saved', 'Saved listings', 'outline wide gap')}
- ${b('agent', 'My agent & trade preferences', 'outline wide gap')}${b('protocol', i('pulse') + 'Open Agentic Web', 'outline wide gap')}${b('security', 'Account access and deletion', 'outline wide gap')}${b('logout', 'Sign out', 'wide gap')}`,
+ ${b('agent', 'My agent & trade preferences', 'outline wide gap')}${b('protocol', i('pulse') + 'Open Agentic Web', 'outline wide gap')}${b('security', 'Account access and deletion', 'outline wide gap')}<a id="import-tool" hidden class="outline wide gap" href="./import.html">Import demo accounts</a>${b('logout', 'Sign out', 'wide gap')}`,
   )
+  showImporter($('#import-tool'))
 }
 const upload = () =>
   `<label class="upload">${i('camera', 22)} Add photos<input id="files" type="file" accept="image/jpeg,image/png,image/webp" multiple></label><small>Up to six photos · JPG, PNG or WebP</small><div id="previews" class="thumbs"></div>`
