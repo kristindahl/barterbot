@@ -562,9 +562,20 @@ export async function supportedFit(want, incoming, similarity) {
 function wording(voice, friendly, direct, collaborative) {
   return voice === 'Direct' ? direct : voice === 'Collaborative' ? collaborative : friendly
 }
+// Shared words do not prove a match (a bike lock is not a bike). They do
+// rule out explaining a pass by simply repeating the name in the offer.
+function namesRequest(want, title) {
+  return (
+    !!want &&
+    !!title &&
+    want !== 'Open to offers' &&
+    (want.trim().toLowerCase() === title.trim().toLowerCase() || affinity(want, { title }) === 1)
+  )
+}
+
 export function mismatch(want, title, voice) {
   const offered = itemName(title)
-  if (!want || want === 'Open to offers' || want.trim().toLowerCase() === title?.trim().toLowerCase())
+  if (!want || want === 'Open to offers' || namesRequest(want, title))
     return wording(
       voice,
       'Thanks for thinking of me. I don’t have a use for ' + offered + ' right now.',
@@ -596,6 +607,10 @@ export function fitGuidance(want, title) {
   if (want.trim().toLowerCase() === title.trim().toLowerCase())
     return hint(
       'Exact title match. Use requested. Honor stated requirements only. Missing details are not mismatches.',
+    )
+  if (namesRequest(want, title))
+    return hint(
+      'The request words are in the title. Extra description alone is not a mismatch. Check the actual function and stated requirements. A related accessory may serve a different use.',
     )
   if (!affinity(want, { title }))
     return hint(
@@ -704,7 +719,8 @@ export function checkedDialogue(text, { move, fit, pay = 0, want, get, slot, cha
   if (decline) {
     // Value and timing are reconstructed from the prior bid. For an item mismatch
     // keep model prose only if it actually explains the unmet request.
-    if (fit !== 'unrelated' || !want || want === 'Open to offers' || !get) return ''
+    if (fit !== 'unrelated' || !want || want === 'Open to offers' || !get || namesRequest(want, get))
+      return ''
     const words = (value) =>
       ' ' +
       value
@@ -748,6 +764,13 @@ export function checkedDialogue(text, { move, fit, pay = 0, want, get, slot, cha
   )
     return ''
   if (counter && /\b(?:sounds good|that works|as is|agreed)\b/i.test(s)) return ''
+  if (
+    opening &&
+    /\b(?:ours|chat|looking for more|want more|are you looking|are you after|for mine|we have the same)\b/i.test(
+      s,
+    )
+  )
+    return ''
   if (opening && !/\?|\b(?:swap|trade|interested|could use|looking for|love|like)\b/i.test(s)) return ''
   if (!decline && /\b(?:i|you) (?:get|receive|owe|keep|bring|give|take) (?:the |your |my )?\w+/i.test(s))
     return ''
@@ -1042,6 +1065,7 @@ function itemName(title, request) {
   const name = String(title || '')
     .split(/[,·]| (?:with|in a|about|[-–—]) /i)[0]
     .trim()
+    .replace(/^(?:big )?bundle of /i, '')
   const short =
     request &&
     request.length >= 4 &&
@@ -1074,7 +1098,7 @@ export function bargainingLine({
 }) {
   const say = (...lines) => wording(voice, ...lines)
   const shorten = basis && !multi && fit !== 'useful_substitute'
-  const incoming = shorten ? itemName(get, want) : '“' + get + '”',
+  const incoming = shorten ? itemName(get, fit === 'unrelated' ? undefined : want) : '“' + get + '”',
     outgoing = shorten ? itemName(give) : '“' + give + '”'
   const lead = (item) => item[0].toUpperCase() + item.slice(1)
   const interest =
@@ -1095,7 +1119,7 @@ export function bargainingLine({
       )
     : ''
   if (fit === 'unrelated') {
-    if (!give || (want && want !== 'Open to offers' && want.toLowerCase() !== get?.toLowerCase()))
+    if (!give || (want && want !== 'Open to offers' && !namesRequest(want, get)))
       return mismatch(want, get, voice)
     move = 'decline'
   }
@@ -1231,9 +1255,10 @@ export function bargainingLine({
         'I’d rather keep ' + outgoing + ' than take ' + incoming + ' plus $' + -pay + '.',
         'Even with $' + -pay + ' from you, I’d rather keep ' + outgoing + ' than swap for ' + incoming + '.',
       )
-    if (fit === 'useful_substitute' && want && want !== 'Open to offers') return mismatch(want, get, voice)
+    if (fit === 'useful_substitute' && want && want !== 'Open to offers' && !namesRequest(want, get))
+      return mismatch(want, get, voice)
     return say(
-      'Thanks for the offer. I’d get more use out of ' + outgoing + ' than ' + incoming + ', so I’ll pass.',
+      'Thanks for the offer. I’d rather keep ' + outgoing + ' than swap for ' + incoming + '.',
       'I’d rather keep ' + outgoing + ' than trade for ' + incoming + '.',
       'I can see why you suggested it, but I’d rather keep ' + outgoing + ' than swap for ' + incoming + '.',
     )

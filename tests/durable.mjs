@@ -1184,3 +1184,41 @@ await negotiate({ ...trial, gap: 0, split: 15 }, null, undefined, async ({ messa
     /unavailable|can’t make|time doesn’t/,
   )
 }
+
+// Regressions from the signed-out trial. A title may contain the full request
+// while a trader still prefers to keep their own item.
+{
+  const ctx = {
+    give: 'Belt-drive turntable',
+    get: 'Outdoor portrait session, 45 minutes',
+    want: 'Portrait session',
+    basis: 'requirement',
+    move: 'decline',
+    fit: 'unrelated',
+    voice: 'Friendly',
+  }
+  const answer = matching.conversationalLine(
+    { basis: ctx.basis, warm: 'I’ll pass. I need a portrait session.' },
+    ctx,
+  )
+  assert.doesNotMatch(answer, /holding out|I need|time|doesn’t match/i)
+  assert.match(answer, /turntable.*outdoor portrait session/i)
+  assert.match(matching.fitGuidance(ctx.want, ctx.get).description, /Extra description/)
+  assert.equal(
+    matching.checkedDialogue('Would you trade your jacket for ours?', {
+      move: 'offer',
+      fit: 'requested',
+      get: 'Cropped denim jacket',
+      give: 'Headphones',
+    }),
+    '',
+  )
+  assert.equal(
+    matching.checkedDialogue("Looking for more trucks or trains? Let's chat!", {
+      move: 'offer',
+      fit: 'requested',
+      get: 'Board books about trucks and trains',
+    }),
+    '',
+  )
+}
