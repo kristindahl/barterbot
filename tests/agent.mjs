@@ -43,6 +43,8 @@ globalThis.fetch = async (url, options = {}) => {
       : data.offeredObjects
         ? {
             purpose: 'making espresso',
+            basis: 'item',
+            warm: 'That espresso machine caught my eye. Could you add $30?',
             fit: 'requested',
             route: data.offeredObjects.at(-1).code,
             window: windows[0],
@@ -166,6 +168,7 @@ const run = (me, options) =>
   negotiate(me, 'e', options, (e) => savedEvents.push(e), AbortSignal.timeout(5000))
 const direct = await run(desk, prefs)
 assert.equal(direct.adjustment, -30)
+assert(savedEvents.some((e) => e.text === 'That espresso machine caught my eye. Could you add $30?'))
 assert.ok(prompts.some(([system]) => system.content.includes('Judge the incoming item')))
 assert.ok(savedEvents.some((e) => /\$30/.test(e.text)))
 assert.doesNotMatch(JSON.stringify(savedEvents), /matches the kitchen item/)

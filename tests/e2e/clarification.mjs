@@ -156,8 +156,25 @@ const testOne = async ({ test, voice, timing, little, cross, a, b, second, snaps
         const call = sample.calls[n]
         assert(call)
 
+        // These recorded calls predate the three optional wording fields.
+        // Verify the unchanged decision schema and all decision inputs.
+        const archivedMessages = structuredClone(messages)
+        const wordingPrompt =
+          'Decide the move and basis first. Then write any requested lines in character. Use only facts in this exchange.'
+        assert(archivedMessages[0].content.endsWith(wordingPrompt))
+        archivedMessages[0].content = archivedMessages[0].content.replace(
+          wordingPrompt,
+          'Return a decision and its basis only.',
+        )
+        const decision = structuredClone(response_format)
+        const schema = decision.json_schema.schema
+        for (const key of ['warm', 'plain', 'shared']) {
+          assert.equal(schema.properties[key].type, 'string')
+          delete schema.properties[key]
+          schema.required = schema.required.filter((k) => k !== key)
+        }
         assert.equal(
-          sha(JSON.stringify({ messages, response_format })),
+          sha(JSON.stringify({ messages: archivedMessages, response_format: decision })),
           call.digest,
           test + ' ' + voice + ' ' + n,
         )

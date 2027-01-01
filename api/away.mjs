@@ -5,6 +5,8 @@ import {
   economics,
   compromise,
   explainTurn,
+  addDialogue,
+  voiceDraft,
   evaluateTrade,
   evaluateCounter,
   basisSchema,
@@ -200,7 +202,7 @@ export async function negotiate(work, oidc, meter = { cost: 0 }, infer = gateway
                 '. Use counter alone to change only the time.'
             : '',
           !priced && i === 2 ? strategy : '',
-          'A recommendation is a draft for human review. Return a decision and its basis only.',
+          'A recommendation is a draft for human review. Decide the move and basis first. Then write any requested lines in character. Use only facts in this exchange.',
         ]
           .filter(Boolean)
           .join(' '),
@@ -278,6 +280,7 @@ export async function negotiate(work, oidc, meter = { cost: 0 }, infer = gateway
         },
       },
     }
+    const withDialogue = addDialogue(messages, response_format)
     if (Buffer.byteLength(JSON.stringify({ messages, response_format })) > 6100) throw Error('Size')
     const t = await infer({ messages, response_format }, oidc, meter)
     if (
@@ -318,8 +321,11 @@ export async function negotiate(work, oidc, meter = { cost: 0 }, infer = gateway
     if (original.action === t.action && original.fit === t.fit && basisSchema.enum.includes(t.basis)) {
       turns[i].basis = t.basis
       turns[i].source = 'structured'
+      const line = withDialogue && voiceDraft(t, me.voice)
+      if (typeof line === 'string' && line.length <= 155) turns[i].line = line.trim()
     }
     turns[i].reason = explainTurn(seats, turns, i)
+    if (turns[i].line !== turns[i].reason) delete turns[i].line
     if (['recommend', 'decline'].includes(t.action)) return turns
   }
   throw Error('No decision')

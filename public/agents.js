@@ -24,7 +24,8 @@ import {
   requirementHint,
   requirementPass,
   mismatch,
-  bargainingLine,
+  conversationalLine,
+  addDialogue,
   evaluateTrade,
   evaluateCounter,
   basisSchema,
@@ -245,7 +246,8 @@ async function infer(call, model, parentSpan, instruction, data, properties, sig
     }
     if (properties.fit) instruction += ' ' + description + ' ' + evaluateTrade
     if (data.differenceAtPickup) instruction += ' ' + evaluateCounter
-    instruction += ' Return a decision and its basis only.'
+    instruction +=
+      ' Decide the move and basis first. Then write any requested lines in character. Use only facts in this exchange.'
   }
   const schema = {
     type: 'object',
@@ -263,6 +265,8 @@ async function infer(call, model, parentSpan, instruction, data, properties, sig
     },
     { role: 'user', content: JSON.stringify(data) },
   ]
+  if (properties.route || properties.decision)
+    addDialogue(messages, { type: 'json_schema', json_schema: { name: 'barter', strict: true, schema } })
   let response
   if (!fallback)
     try {
@@ -515,7 +519,7 @@ export async function negotiate(me, target, prefs, update, signal) {
               decision.decision = 'decline'
               decision.message = mismatch(listing.want, terms.receive.title, listing.voice)
             } else
-              decision.message = bargainingLine({
+              decision.message = conversationalLine(decision, {
                 basis: decision.basis,
                 condition: terms.receive.condition,
                 move: decision.decision,
@@ -764,7 +768,7 @@ export async function negotiate(me, target, prefs, update, signal) {
         opening.route = 'none'
         opening.message = mismatch(me.want, last.title, agent.voice)
       } else
-        opening.message = bargainingLine({
+        opening.message = conversationalLine(opening, {
           basis: opening.basis,
           shortfall:
             me.value - last.value + (candidates[Number(opening.route)] === me ? Math.min(0, cashGap) : 0),
@@ -881,7 +885,7 @@ export async function negotiate(me, target, prefs, update, signal) {
         },
       )
       const revised = revision.decision === 'counter_price' ? middle : asked
-      revision.message = bargainingLine({
+      revision.message = conversationalLine(revision, {
         basis: revision.basis,
         condition: deal.at(-1).condition,
         move: revision.decision,

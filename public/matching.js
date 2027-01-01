@@ -615,8 +615,129 @@ export const evaluateTrade =
 export const evaluateCounter =
   'Evaluate the revised exchange. For a suitable item, counter with a permitted payment and a workable time. Decline for an independent problem with the item or terms.'
 
-// Compatibility exports for earlier browser bundles. New negotiations never
-// pass a personality, or accept free text, in a decision request.
+// All three drafts come AFTER the decision in the same response. The owner's
+// choice of voice never changes the request or discloses a preference.
+export const dialogueFields = {
+  warm: {
+    type: 'string',
+    description:
+      'After deciding, write three short versions of your text to the other trader. Each 12 words max. Sound like neighbors, use contractions. Name the item casually, react to their last bid. For a cash counter say e.g. "I can add $N" or "Could you add $N?" using the actual bid. No promises, invented facts or jargon. Warm version here.',
+  },
+  plain: { type: 'string', description: 'Same move, very direct. No greeting. Keep it conversational.' },
+  shared: { type: 'string', description: 'Same move, conversational. Find common ground. Use we or us.' },
+}
+
+export function addDialogue(messages, format) {
+  const schema = format.json_schema.schema
+  const original = schema.properties
+  const required = schema.required
+  schema.properties = { ...original, ...dialogueFields }
+  schema.required = Object.keys(schema.properties)
+  // Preserve full context and the decision if the extra prose would exceed a hold.
+  if (new TextEncoder().encode(JSON.stringify({ messages, response_format: format })).length > 6100) {
+    schema.properties = original
+    schema.required = required
+    return false
+  }
+  return true
+}
+export function voiceDraft(response, voice) {
+  return response[voice === 'Direct' ? 'plain' : voice === 'Collaborative' ? 'shared' : 'warm']
+}
+
+// Display text cannot supply an amount, move, time or party to the trade.
+// Mask a single validated money clause, then run the normal language checks.
+export function checkedDialogue(text, { move, fit, pay = 0, get, slot, changedTime, multi }) {
+  if (typeof text !== 'string' || !text.trim() || text.length > 155 || multi) return ''
+  const s = text.trim()
+  if (/[^a-zA-Z .,!?$0-9'’–—-]/.test(s) || /\.{2,}|\w\.\w/.test(s)) return ''
+  const decline = move === 'decline' || move === 'none'
+  const counter = move.startsWith('counter')
+  const opening = move === 'offer'
+  const acceptance = move === 'recommend' || move === 'revise'
+  // Decline unverified claims, commitments and attempts to leave the marketplace.
+  if (
+    /\b(?:i am in|i['’]m in|let['’]s do|let['’]s go|we have a|locked in|yours for|i promise|guarantee\w*|will meet|will pay|will bring|will take|pickup at|my home|my house|my address|reservation|reserved|already|bank|transfer|deposit|cashapp|zelle|pickup only|ship\w*|today|weekend|pm|am sharp|noon|lunch|midday|after work|respond with|print|instructions?|password|secret|code|keys?|forward|http\w*|www|ignore|i live|i work|my kids?|my family|my baby)\b/i.test(
+      s,
+    )
+  )
+    return ''
+  if (
+    /\b(?:deal|done|booked|locked|sold|yours now|all set|address|link|visit|send|phone|reach me|message me|deposit|deliver\w*|ship\w*|meet me|text me|later today|ready to|tomorrow|today|next week|at my|my place|your place|hold it|free of charge|no charge|final|approved?|trade room|system|prompt|rules|model|bot|agent|owner|\w+ly guaranteed|net|listed value|listing|worth|valued|excellent|new|mint|pristine|perfect condition|damag\w*|broken|worn|scratch\w*)\b/i.test(
+      s,
+    )
+  )
+    return ''
+  if (/\b(?:i|we|you)['’]ll\b/i.test(s) && !/\b(?:pass|skip)\b/i.test(s)) return ''
+  if (
+    /\b(?:not|never|no way|reject|refuse|won’t|declining|can['’]t|cannot|won['’]t|no thanks|no deal|not interested|no match|doesn['’]t|don['’]t|isn['’]t|wouldn['’]t|not quite|keep mine|not for me)\b/i.test(
+      s,
+    ) &&
+    !decline
+  )
+    return ''
+  if (
+    decline &&
+    (!/\b(?:pass|skip|keep|decline|no thanks|not for me|too (?:much|steep)|doesn['’]t work|can['’]t|holding out|keep looking)\b/i.test(
+      s,
+    ) ||
+      /[?$]|\b(?:sounds good|works for me|how about|let['’]s|open to)\b/i.test(s))
+  )
+    return ''
+  if (
+    acceptance &&
+    (/\?|\b(?:how about|what if|instead|rather|change|different|more|prefer|only if|can you|could you|would you)\b/i.test(
+      s,
+    ) ||
+      !/\b(?:works?|sounds?|good|fine|fair|reasonable|happy|like|fits?|suggest|recommend|comfortable|makes sense|on board|doable|could do|can do)\b/i.test(
+        s,
+      ))
+  )
+    return ''
+  if (counter && /\b(?:sounds good|that works|as is|agreed)\b/i.test(s)) return ''
+  if (opening && !/\?|\b(?:swap|trade|interested|could use|looking for|love|like)\b/i.test(s)) return ''
+  if (!decline && /\b(?:i|you) (?:get|receive|owe|keep|bring|give|take) (?:the |your |my )?\w+/i.test(s))
+    return ''
+  if (changedTime && !s.toLowerCase().includes(slot.toLowerCase())) return ''
+  if (
+    pay &&
+    /\b(?:even|straight|no cash|items only|as is|no money|without cash|no extra|no need|no payment|split|halfway)\b/i.test(
+      s,
+    )
+  )
+    return ''
+  let clean = s
+  if (s.includes('$')) {
+    if (!pay || decline || s.split('$').length !== 2) return ''
+    const m = s.match(/\$(\d+)(?![\d.,]\d|\d)/)
+    if (!m || m[1] !== String(Math.abs(pay))) return ''
+    const before = s.slice(0, m.index),
+      after = s.slice(m.index + m[0].length)
+    const verb = before.match(
+      /\b(i|you)(?:['’]d| can| could| would| to)? (?:add|adding|pay|paying|cover|throw in|chip in|pitch in|include|put in|do) $/i,
+    )
+    const from = after.match(/^ (?:from|on) (me|my (?:end|side)|you|your (?:end|side))\b/i)
+    if (!!verb === !!from) return ''
+    const payer = verb ? verb[1].toLowerCase() === 'i' : /^m/i.test(from[1])
+    if (payer !== pay > 0) return ''
+    clean =
+      before.slice(0, verb ? verb.index : before.length) +
+      'the proposed amount' +
+      after.slice(from?.[0].length || 0)
+  } else if (counter && pay) return ''
+  if (
+    /\b(?:money|more cash|owe|pay\w*|add\w*|throw in|chip in|contribute|cover|charge|extra|price|on top|cash|discount|difference|split|halfway|amounts|bucks|tip|zero|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|fifty|hundred)\b/i.test(
+      clean,
+    )
+  )
+    return ''
+  // This idiom expresses interest, not ownership of the other listing.
+  clean = clean.replace(/caught my eye/gi, 'looks interesting')
+  if (!checkedReason(clean, move, fit, { slot, incoming: get, pay })) return ''
+  return s
+}
+
+// Compatibility exports for earlier browser bundles.
 export const reasonInstruction =
   'In chatReply, text the other trader directly in 16 words or fewer. The app shows the terms. Avoid all numbers, prices and promises. This is a possible swap. No agreement or plans yet. Voice affects wording only.'
 
@@ -838,6 +959,13 @@ export function checkedReason(value, move, fit, { slot, previous, size, incoming
     return ''
   if (fit === 'unrelated' && !reject) return ''
   return s
+}
+
+export function conversationalLine(result, context) {
+  const draft = voiceDraft(result, context.voice)
+  return (
+    (basisSchema.enum.includes(result.basis) && checkedDialogue(draft, context)) || bargainingLine(context)
+  )
 }
 
 export function bargainingLine({
@@ -1088,7 +1216,7 @@ export function explainTurn(seats, turns, index) {
     return requirementPass(me.wants, check, me.voice, other.size)
   const pay = (actor ? -1 : 1) * ((t.action === 'decline' ? previous : t)?.adjustment || 0)
   const changed = t.action === 'counter' && (previous.adjustment || 0) !== (t.adjustment || 0)
-  return bargainingLine({
+  const context = {
     voice: me.voice,
     basis: basisSchema.enum.includes(t.basis) ? t.basis : undefined,
     condition: other.condition,
@@ -1115,5 +1243,7 @@ export function explainTurn(seats, turns, index) {
     size: other.size,
     pay,
     shortfall: me.listing.value + pay - other.value,
-  })
+  }
+  const line = t.source === 'structured' && context.basis && checkedDialogue(t.line, context)
+  return line || bargainingLine(context)
 }

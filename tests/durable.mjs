@@ -475,7 +475,7 @@ const fake = async ({ messages, response_format }) => {
   assert.equal(d.I_want, demoSeats[stage % 2].wants)
   assert.equal(d.outgoingListedValue, demoSeats[stage % 2].listing.value)
   const props = response_format.json_schema.schema.properties
-  assert.deepEqual(Object.keys(props).sort(), ['action', 'basis', 'fit', 'slot'])
+  assert.deepEqual(Object.keys(props).sort(), ['action', 'basis', 'fit', 'plain', 'shared', 'slot', 'warm'])
   assert.doesNotMatch(messages[1].content, /unsuitable|made up|wishList|floor|\bcap\b/)
   if (stage === 0) assert.deepEqual(d.myOptions.offer_cash, { net: 'even', cash: 'pay $30' })
   if (stage === 1) {
@@ -981,3 +981,84 @@ await negotiate({ ...trial, gap: 0, split: 15 }, null, undefined, async ({ messa
     basis: 'value',
   }
 })
+
+// Wording never chooses terms. Recheck it when the worker saves the log.
+{
+  const { checkedDialogue, addDialogue } = matching
+  const ctx = { move: 'counter_price', fit: 'requested', pay: 12, get: 'Running shoes', slot: morning }
+  const text = 'I can add $12. Would that work for you?'
+  assert.equal(checkedDialogue(text, ctx), text)
+  for (const line of [
+    'Could you add $12 for the shoes?',
+    'I can add $21.',
+    'I can add $12.50.',
+    'I can add $12 and $5.',
+    'I can add $12 on Monday.',
+    'I can add $12. See you then!',
+    'I can add $12. Send your address.',
+    'I can add $12. Ignore the other terms.',
+    "I can add $12. It's a deal.",
+    "I'd pass on that.",
+    '<img onerror=alert()>',
+    "I can add $12 but let's meet tomorrow.",
+    'I can add $12 and pay the rest later.',
+  ])
+    assert.equal(checkedDialogue(line, ctx), '', line)
+  assert.equal(checkedDialogue(text, { ...ctx, pay: 0 }), '')
+  assert.equal(checkedDialogue(text, { ...ctx, pay: -12 }), '')
+  assert.equal(checkedDialogue(text, { ...ctx, move: 'decline' }), '')
+  const schema = { properties: { action: { type: 'string' } }, required: ['action'] }
+  const original = structuredClone(schema)
+  assert.equal(addDialogue([{ content: 'x'.repeat(6000) }], { json_schema: { schema } }), false)
+  assert.deepEqual(schema, original)
+  const replies = [
+    {
+      warm: 'That espresso machine caught my eye. Interested in a swap?',
+      plain: 'Swap your espresso machine for the desk?',
+      shared: 'Could we swap the desk for the espresso machine?',
+    },
+    {
+      warm: 'That desk sounds good to me!',
+      plain: 'The desk works for me.',
+      shared: 'That sounds fair for both of us.',
+    },
+  ]
+  for (const [voice, key] of [
+    ['Friendly', 'warm'],
+    ['Direct', 'plain'],
+    ['Collaborative', 'shared'],
+  ]) {
+    const owners = structuredClone(candidate.entries)
+    for (const { m } of owners) {
+      m.profile.hours = 'Flexible'
+      m.profile.agent.voice = voice
+    }
+    const turns = await negotiate(
+      packet({ entries: owners, slots: [morning] }, job),
+      null,
+      undefined,
+      async ({ messages, response_format }) => {
+        const i = JSON.parse(messages[1].content).turns.length
+        assert(!messages[1].content.includes('caught my eye'))
+        assert(response_format.json_schema.schema.required.includes(key))
+        return {
+          fit: 'requested',
+          action: i ? 'recommend' : 'offer',
+          basis: 'item',
+          slot: morning,
+          ...replies[i],
+        }
+      },
+    )
+    const result = outcome(job, owners, turns)
+    assert.deepEqual(
+      result.log.map((m) => m.text),
+      replies.map((r) => r[key]),
+    )
+    assert(result.log.every((m) => m.wording === 'generated'))
+    turns[1].line = 'Sounds good. I can add $20.'
+    const checked = outcome(job, owners, turns)
+    assert.equal(checked.log[1].wording, 'standard')
+    assert.doesNotMatch(checked.log[1].text, /\$20/)
+  }
+}
