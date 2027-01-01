@@ -6,7 +6,18 @@ import {
   scopeOf,
   permissionOff,
   resultOf,
-  termsOf,
+  swapItems,
+  restoreFilter,
+  conversation,
+  searchNotes,
+  insightLink,
+  insights,
+  historyRow,
+  filterHistory,
+  quickForm,
+  quickPatch,
+  hideSetup,
+  welcome,
   alertFor,
   awayNote,
   awayHelp,
@@ -78,9 +89,12 @@ function draw() {
   if (inGuide()) return guide()
   $('header').classList.remove('guide-header')
   if (little) {
+    const previous = document.querySelector('[data-outcome][aria-pressed=true]')?.dataset.outcome
     shop.storefront({
       ownerPage: memberPage(),
-      brief: recap(sessions, u, true, true),
+      brief:
+        (!account?.identity?.draft ? welcome(u, account?.handle, sessions) : '') +
+        recap(sessions, u, true, true),
       page: pageKey(),
       counts: {
         inbox: rooms.filter((r) => !r.window && r.unread).length,
@@ -117,6 +131,7 @@ function draw() {
       category,
       kinds,
     })
+    if (previous && pageKey() === 'negotiations') restoreFilter(previous)
     paintBell()
     return
   }
@@ -365,7 +380,7 @@ async function runPair(me, other, example) {
   } else {
     show(
       'Agent negotiation',
-      `<div class="pair">${picture(me)}⇄${picture(other)}</div><p id="engine">Checking terms…</p><div id="log" aria-live="polite"></div><div id="result"></div>`,
+      `<div class="pair">${picture(me)}⇄${picture(other)}</div><p id="engine">Checking terms…</p><div class="exchange" id="log" aria-live="polite"></div><div id="result"></div>`,
     )
   }
   const entry = preview
@@ -392,13 +407,9 @@ async function runPair(me, other, example) {
       if (e.decision === 'counter' && e.counterWindow) counter = { window: e.counterWindow }
       return
     }
-    const { owner, label, text, round, decision, terms } = e
-    entry.log.push({ owner, label, text, round, decision, terms })
-    const who = e.owner ? other.name + '’s agent' : agent.name
-    $('#log').insertAdjacentHTML(
-      'beforeend',
-      `<article><b>${esc(who)} · ${esc(e.label)}</b><p>${esc(e.text)}</p>${e.terms ? `<strong>${esc(e.terms)}</strong>` : ''}</article>`,
-    )
+    const { owner, label, text, round, decision, terms, checked, shortlisted } = e
+    entry.log.push({ owner, label, text, round, decision, terms, checked, shortlisted })
+    $('#log').innerHTML = conversation(entry)
     dialog.scrollTop = dialog.scrollHeight
   }
   let result
@@ -452,6 +463,7 @@ async function runPair(me, other, example) {
     route: true,
   }
   await record(completed)
+  $('#log').innerHTML = conversation(completed) + searchNotes(completed)
   if (little) draw()
   if (!result) {
     $('#result').innerHTML = '<h3>No agreement</h3><p>No offer was sent.</p>' + audit
@@ -840,7 +852,6 @@ let rooms = [],
 const settings = () => ({ ...defaultsForAgent(), ...u.agent })
 const draftReady = (t) => t.status === 'Review' && t.agreed && !t.room
 const reviewable = (t) => draftReady(t) && !permissionOff(t, settings())
-const brandOf = (p) => (p.site === 'littleagain' ? 'Little Again' : 'BarterBot')
 const cashText = (d) => (d ? (d > 0 ? 'You add $' : 'You receive $') + Math.abs(d) + ' at pickup' : 'No cash')
 const when = (time) => new Date(time).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 async function activity() {
@@ -855,16 +866,7 @@ async function activity() {
 }
 function timeline(list) {
   return list
-    .map((t) => {
-      const status = rooms.find((r) => r.key === t.room)?.status || t.status
-      const source = scopeOf(t)
-      const item = t.snapshot.at(-1)
-      return `<button class="activity-row" data-do="draft:${esc(t.key)}">
-      ${item.photos?.[0]?.startsWith('https://') ? picture(item) : ''}
-      <span><strong>${t.snapshot.map((p) => esc(p.title)).join(' ⇄ ')}</strong>
-      <small>${source} · ${when(t.time)}${t.away ? ' · While away' : ''}</small>${termsOf(t) ? '<small class="pickup-terms">' + esc(termsOf(t)) + '</small>' : ''}</span>
-      <b>${esc(t.away && !t.room ? resultOf(t, settings()) : reviewable(t) ? 'Review proposal' : status)}</b></button>`
-    })
+    .map((t) => historyRow(t, settings(), true, rooms.find((r) => r.key === t.room)?.status || t.status))
     .join('')
 }
 function memberPage() {
@@ -907,7 +909,7 @@ function memberPage() {
           ? 'Listing questions from both sites. For pickup and offer details, open <a href="#trades">My trades</a>.'
           : 'Offers and trade rooms from both sites. Find unsent drafts in <a href="#negotiations">Negotiations</a>.'
     }</p>
-    ${history ? recap(sessions, u, true, true) : ''}<div class="feed">${rows || `<p>${empty}</p><a href="${history ? '#mine' : './'}" class="line">${history ? 'My listings' : 'Browse items'}</a>`}</div></section>`
+    ${history ? recap(sessions, u, true, true) + insights(sessions, settings()) : ''}<div class="feed">${rows || `<p>${empty}</p><a href="${history ? '#mine' : './'}" class="line">${history ? 'My listings' : 'Browse items'}</a>`}</div></section>`
 }
 function agentPage() {
   const a = settings(),
@@ -923,7 +925,8 @@ function agentPage() {
   )
   const memory = lessons(a)
   return `<section class="member-page"><div class="row"><h1>My agent</h1>${btn('preferences', 'Agent settings', 'line')}</div>
-    <p>Shared with BarterBot. Only you can send an offer.</p>
+    <p>Shared with BarterBot. Only you can send an offer. ${btn('quick', 'Quick setup', 'plain')}</p>
+    ${!u.mine.length ? '<div class="setup-invite"><div><strong>Give ' + esc(a.name) + ' something to trade</strong><p>List an item your family has outgrown and say what you’d like in return.</p></div>' + btn('post', 'List an item') + '</div>' : ''}
     ${digest}<div class="agent-layout"><div>
     <h2>${esc(a.name)}</h2>
     <p>${esc(a.style)} · ${esc(a.voice || 'Friendly')} · Within ${u.radius} miles of ${esc(u.area)}<br>${esc(u.hours)} · ${a.cash ? 'Up to $' + a.cap + ' at pickup' : 'No cash'}</p>
@@ -955,6 +958,7 @@ function agentPage() {
     </div><div>
     ${reviews.length || !digest ? '<h2>Ready for review</h2>' + (timeline(reviews) || '<p>No proposals waiting for you.</p>') : ''}
     <a href="#negotiations">All negotiations →</a>
+    ${sessions.length ? '<a class="insight-link" href="#negotiations">' + insightLink(sessions, a) + '</a>' : ''}
     <h2>Find a trade</h2>
     ${
       mine()
@@ -1075,12 +1079,9 @@ async function record(entry) {
   sessions = [entry, ...sessions.filter((t) => t.key !== entry.key)].slice(0, 30)
 }
 function reviewSession(t) {
-  const offer = t.snapshot[0],
-    take = t.snapshot.at(-1)
   const ready = reviewable(t)
   const paused = permissionOff(t, settings())
   const note = awayNote(t, settings())
-  const images = t.snapshot.filter((p) => p.photos?.[0]?.startsWith('https://'))
   const status = rooms.find((r) => r.key === t.room)?.status || t.status
   show(
     paused
@@ -1095,9 +1096,10 @@ function reviewSession(t) {
     `<p>${esc(scopeOf(t))} · ${when(t.time)}${t.away ? ' · While away' : ''}</p>
      ${note ? '<p class="outcome-note">' + esc(note) + '</p>' : ''}
      ${ready ? matchNote(t, u) : ''}
-     ${images.length > 1 ? '<div class="pair">' + picture(offer) + '⇄' + picture(take) + '</div>' : ''}
-     <p>${t.snapshot.map((p, i) => `<strong>${i === 0 ? 'Your item' : i === t.snapshot.length - 1 ? 'In return' : 'Also in this swap'}</strong> ${esc(p.title)} · $${esc(p.value)} · ${brandOf(p)}`).join('<br>')}</p>
+     ${swapItems(t.snapshot)}
      ${t.window ? `<p class="practice-note"><b>${esc(t.window)} · ${esc(cashText(t.adjustment))}</b></p>` : ''}
+     <h3>Conversation</h3>
+     <div class="exchange">${conversation(t) || '<p>No replies recorded.</p>'}</div>${searchNotes(t)}
      ${
        ready
          ? `<p>Sending an offer holds the items for up to 48 hours while the other owners decide.</p>
@@ -1112,9 +1114,7 @@ function reviewSession(t) {
              : note
                ? ''
                : '<p>No offer was sent.</p>'
-     }
-     <h3>Negotiation history</h3>
-     ${t.log.map((e) => `<article><b>${esc(e.decision === 'human' ? 'You' : e.owner ? (t.snapshot.find((p) => p.owner === e.owner)?.name?.replace(/ · Demo$/, '') || 'Other owner') + '’s agent' : t.agentName || 'Your agent')} · ${esc(e.label)}</b><p>${esc(e.text)}</p>${esc(e.terms)}</article>`).join('') || '<p>No replies recorded.</p>'}`,
+     }`,
   )
   if (ready) proposal = t
 }
@@ -1225,6 +1225,12 @@ async function save(changes) {
 async function click(id) {
   const [key, arg, target] = id.split(':')
   if (little && u) {
+    if (key === 'quick') return show('Set up your agent', quickForm(u, true))
+    if (key === 'skip-setup') {
+      hideSetup(account.handle)
+      document.querySelector('.setup-invite')?.remove()
+      return
+    }
     if (key === 'brief-open') return click('agent')
     if (key === 'brief-counter') return revise(await currentDraft(arg))
     if (key === 'brief-pass' && confirm('Decline this private draft? No one else will be notified.'))
@@ -1389,6 +1395,12 @@ async function click(id) {
 async function submit(form) {
   const data = Object.fromEntries(new FormData(form))
   switch (form.id) {
+    case 'quick-setup':
+      await save(quickPatch(u, data, true))
+      hideSetup(account.handle)
+      if (pageKey() === 'agent') draw()
+      else location.hash = 'agent'
+      return notice('Preferences saved on both sites.')
     case 'edit-profile':
       return updateMember(form, data)
     case 'recover':
@@ -1508,6 +1520,8 @@ async function handle(fn) {
   }
 }
 document.addEventListener('click', (e) => {
+  const filter = e.target.closest('[data-outcome]')
+  if (filter) return filterHistory(filter)
   const id = e.target.closest('[data-do]')?.dataset.do
   if (id) handle(() => click(id))
 })

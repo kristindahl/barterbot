@@ -6,7 +6,18 @@ import {
   scopeOf,
   permissionOff,
   resultOf,
-  termsOf,
+  swapItems,
+  restoreFilter,
+  conversation,
+  searchNotes,
+  insightLink,
+  insights,
+  historyRow,
+  filterHistory,
+  quickForm,
+  quickPatch,
+  hideSetup,
+  welcome,
   alertFor,
   awayNote,
   awayHelp,
@@ -381,22 +392,6 @@ function mapView(items) {
      .join('') || '<p>No local listings in this area.</p>'
  }</div></section>`
 }
-function awayRow(t) {
-  const item = t.snapshot.at(-1)
-  const status = resultOf(t, myAgent())
-  const details = [
-    scopeOf(t),
-    'While away',
-    new Date(t.time).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-  ].join(' · ')
-  return b(
-    'session:' + t.key,
-    img(item.photos[0]) +
-      `<span><strong>${esc(t.snapshot.map((p) => p.title).join(' ⇄ '))}</strong><small>${esc(details)}</small>${termsOf(t) ? '<small>' + esc(termsOf(t)) + '</small>' : ''}<b>${esc(status)}</b></span>` +
-      i('right'),
-    'mini away-row',
-  )
-}
 function mini(p, cmd, sub = '') {
   return b(
     cmd,
@@ -414,6 +409,7 @@ function explore() {
   const more = !items.length && !f.nationwide && visible({ ...f, nationwide: true }).length
   return (
     hero() +
+    (signed && !identity?.draft ? welcome(u, handle, u.sessions) : '') +
     (signed ? '<div id="return-hint">' + recap(u.sessions, u, false, true) + '</div>' : '') +
     '<a class="family-entry" href="./family.html"><strong>Outgrown something?</strong> <span>Swap kids’ items with families on Little Again ↗</span></a>' +
     (u.offline
@@ -513,7 +509,8 @@ function limits() {
 async function saveAgent(form, d) {
   const a = myAgent(),
     patch = { agent: a }
-  if (form.id === 'agent-prefs') {
+  if (form.id === 'quick-setup') Object.assign(patch, quickPatch(u, d))
+  else if (form.id === 'agent-prefs') {
     if (d.away && !d.awayLittle && !d.awayBarter && !d.awayPartner)
       throw Error('Choose where to look or turn off offline negotiations.')
     if (!d.agentName.trim()) throw Error('Give your agent a name.')
@@ -560,6 +557,13 @@ async function saveAgent(form, d) {
     await store({ ...u, ...patch })
     Object.assign(u, patch)
     for (const s of u.sessions) if (s.status === 'Review' && !s.away) markSession(s, 'Preferences changed')
+    if (form.id === 'quick-setup') {
+      hits.length = 0
+      hideSetup(handle)
+      go('agent')
+      toast('Preferences saved on both sites.')
+      return
+    }
     if (form.id === 'agent-wants') hits.length = 0
     if (form.isConnected) dlg.close()
     render()
@@ -682,10 +686,12 @@ function agentPage() {
     .join('')
   return `<section class="agent-page">
     <div class="between agent-head"><h1>My agent</h1>${button('protocol', i('pulse', 17) + 'Open Agentic Web')}</div>
+    ${!u.mine.length ? '<div class="setup-invite"><div><strong>Give ' + esc(a.name) + ' something to trade</strong><p>List an item or skill and say what you’d like in return.</p></div>' + b('new', 'Create a listing', 'setup-start') + '</div>' : ''}
     <div class="agent-layout"><aside>
     <div class="agent-id"><div class="pip">${bot(0, true)}</div><div><h2>${esc(a.name)}</h2><small>${a.style} negotiator</small></div>${b('agent-settings', i('edit', 18), 'round', 'Edit agent settings')}</div>
     <dl>${line('Voice', a.voice || 'Friendly')}${line('While away', a.away ? (a.awayCash ? 'Swaps + cash' : 'Swaps only') : 'Off')}${line('Prioritize', u.priority)}${a.preferRated ? line('Reputation', 'Prefer highly rated traders') : ''}${line('Handoff', u.hours)}${line('Search radius', u.radius + ' miles')}${line('Trade types', u.loops ? 'Direct & three-way' : 'Direct only')}${line('Services', u.services ? 'Included' : 'Excluded')}${line('Cash adjustment', a.cash ? 'Up to ' + money(a.cap) : 'Off')}</dl>
     ${b('agent-settings', 'Agent settings', 'outline wide')}
+    ${b('quick', 'Quick setup', 'wide setup-skip')}
     <div class="wish-side"><div class="between"><h3>Wishlist</h3>${button('agent-wants', a.wishlist.length ? 'Edit' : 'Add items')}</div>
     ${a.wishlist.length ? '<div class="kw">' + a.wishlist.map((x) => '<span>' + esc(x) + '</span>').join('') + '</div>' : '<p>Tell ' + esc(a.name) + ' what to look for, like a stroller or portrait session.</p>'}
     ${button('agent-wants', '<span class="watch-dot ' + (a.watch ? 'on' : '') + '"></span>' + badge)}
@@ -704,6 +710,7 @@ function agentPage() {
           : button('talk', 'All negotiations →')
       }
     </section>
+    ${u.sessions.length ? b('talk', insightLink(u.sessions, a), 'insight-link') : ''}
     <section><div class="between"><h2>Opportunities</h2>${button('agent-refresh', 'Refresh')}</div>
     ${
       choices.length
@@ -815,6 +822,7 @@ function how() {
  ${b('protocol', 'Open Agentic Web details ' + i('right', 17), 'about-network')}</div></section></div>`
 }
 function render() {
+  const previous = main.querySelector('[data-outcome][aria-pressed=true]')?.dataset.outcome
   header()
   if (page === 'agent') main.innerHTML = agentPage()
   else if (page === 'how') main.innerHTML = how()
@@ -859,7 +867,7 @@ function render() {
             )
           : []
       body =
-        (talk && signed ? recap(u.sessions, u, false, true) : '') +
+        (talk && signed ? recap(u.sessions, u, false, true) + insights(list, myAgent()) : '') +
         '<section class="rows">' +
         (talk && current ? mini(current.snapshot.at(-1), 'session:' + current.key, 'Negotiating…') : '') +
         (talk
@@ -874,8 +882,8 @@ function render() {
           .join('') +
         (list
           .map((t) =>
-            talk && t.away
-              ? awayRow(t)
+            talk && !t.demo
+              ? historyRow(t, myAgent())
               : mini(
                   !talk ? summary(t) : get(t.ids.at(-1)) || t.snapshot?.at(-1) || get(t.ids[0]),
                   (talk ? 'session:' : 'past:') + t.key,
@@ -913,6 +921,7 @@ function render() {
         : b('agent', 'My agent', 'outline')) +
       '</div>' +
       body
+    if (page === 'talk' && previous) restoreFilter(previous)
   }
 }
 function go(dest) {
@@ -1318,7 +1327,9 @@ function checkpoint(t) {
     ...t,
     status: t.status === 'Searching' ? 'Interrupted' : t.status,
     snapshot: t.snapshot.map(({ floor, portfolio, website, avatar, bio, handle, reputation, ...p }) => p),
-    log: t.log.map(({ owner, label, text, round, decision, terms }) => ({
+    log: t.log.map(({ owner, label, text, round, decision, terms, checked, shortlisted }) => ({
+      checked,
+      shortlisted,
       owner,
       label,
       text,
@@ -1465,38 +1476,21 @@ function negotiation(t, hist = false) {
       money(Math.abs(amount)) +
       ' cash at pickup</div>'
     : ''
-  const overview = route
-    ? graph(items) +
-      items
-        .map(
-          (p, k) =>
-            `<div class="handoff"><div><small>${esc(first(p))} → ${esc(first(items[(k + 1) % items.length]))} · ${esc(p.method)}</small><strong>${esc(p.title)}</strong></div><b>${money(p.value)}</b></div>`,
-        )
-        .join('') +
-      moneyNote
-    : `<div class="scouting">${img(items[0].photos[0])}<div><small>Your offer</small><h3>${esc(items[0].title)}</h3><p>${money(items[0].value)} · ${esc(items[0].want)}</p></div></div>`
-  const background = new Set(['Discovery', 'Shortlist', 'Route check', 'Terms checked', 'Selection'])
-  const steps = t.log.filter((e) => background.has(e.label))
-  const exchange = t.log.filter((e) => !background.has(e.label))
-  const decline = exchange.findLast((e) => e.decision === 'decline' || e.label === 'Passed')
-  const timeline = exchange
-    .map((event, k) => {
-      const who = event.owner ? items.find((p) => p.owner === event.owner) : null
-      const speaker =
-        event.decision === 'human'
-          ? 'You'
-          : event.owner
-            ? (who ? first(who) : 'Member') + '’s agent'
-            : agent + ' · Your agent'
-      const n = who ? items.indexOf(who) : 0
-      const label = event.label || 'Update'
-      if (!event.round && !event.decision && event.label !== 'Passed')
-        return `<p class="trade-note">${esc(event.text)}</p>`
-      const phase =
-        event.round && event.round !== exchange[k - 1]?.round ? '<h4>Round ' + esc(event.round) + '</h4>' : ''
-      return `${phase}<div class="turn"><span class="avatar" style="background:${colors[n]}36">${bot(n)}</span><div><strong>${esc(speaker)}</strong> <small class="${esc(event.decision || '')}">${esc(label)}</small><p>${esc(event.text)}</p>${event.terms ? '<span class="counter-terms">' + esc(event.terms) + '</span>' : ''}</div></div>`
-    })
-    .join('')
+  const overview =
+    items.length === 2
+      ? swapItems(items) + (t.agreed || live ? moneyNote : '')
+      : route
+        ? graph(items) +
+          items
+            .map(
+              (p, k) =>
+                `<div class="handoff"><div><small>${esc(first(p))} → ${esc(first(items[(k + 1) % items.length]))} · ${esc(p.method)}</small><strong>${esc(p.title)}</strong></div><b>${money(p.value)}</b></div>`,
+            )
+            .join('') +
+          moneyNote
+        : `<div class="scouting">${img(items[0].photos[0])}<div><small>Your offer</small><h3>${esc(items[0].title)}</h3><p>${money(items[0].value)} · ${esc(items[0].want)}</p></div></div>`
+  const timeline = conversation({ ...t, snapshot: items, agentName: agent })
+  const decline = t.log.findLast((e) => e.decision === 'decline' || e.label === 'Passed')
   const netValue = peer.value - (amount || 0) - items[0].value
   const balance =
     netValue === 0
@@ -1511,11 +1505,7 @@ function negotiation(t, hist = false) {
       : decline && !live && !t.away
         ? '<div class="why passed"><strong>No deal</strong><p>The listings stay available. No approval is needed.</p></div>'
         : ''
-  const searchDetails = steps.length
-    ? '<details><summary>How the search ran</summary>' +
-      steps.map((e) => '<p>' + esc(e.text) + '</p>').join('') +
-      '</details>'
-    : ''
+  const searchDetails = searchNotes(t)
   const actions = paused
     ? b('decline:' + t.key, 'Decline privately', 'outline') + b('agent-settings', 'Agent settings', 'primary')
     : live
@@ -1547,9 +1537,9 @@ function negotiation(t, hist = false) {
   const prior = dlg.open && dlg.dataset.session === t.key ? dlg.scrollTop : 0
   modal(
     heading,
-    `${t.away ? '<p class="away-source">' + esc(scopeOf(t)) + ' · While away · ' + esc(new Date(t.time).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) + '</p>' + (note ? '<p class="outcome-note">' + esc(note) + '</p>' : '') : `<div class="agentline">${t.demo ? 'Sample trade · ' : ''}${esc(t.model)} · ${live ? 'Live' : t.round ? esc(t.round) + (t.round === 1 ? ' round' : ' rounds') : 'Search ended'}</div>`}
+    `${t.away ? '<p class="away-source">' + esc(scopeOf(t)) + ' · While away · ' + esc(new Date(t.time).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) + '</p>' + (note ? '<p class="outcome-note">' + esc(note) + '</p>' : '') : `<div class="agentline">${t.demo ? 'Sample trade · ' : ''}${esc(scopeOf({ ...t, snapshot: items }))} · ${live ? 'Live' : t.round ? esc(t.round) + (t.round === 1 ? ' round' : ' rounds') : 'Search ended'}</div>`}
     ${ready && !t.demo ? matchNote(t, u) : ''}
-    <div class="deal-layout"><section><h3>${route ? (t.agreed ? 'Who gives what' : t.away ? 'Items considered' : 'Swap under consideration') : live ? 'Finding a match' : 'Your listing'}</h3>${overview}
+    <div class="deal-layout"><section><h3>${route ? (t.agreed ? 'Who gives what' : t.away ? 'Items considered' : 'Swap under consideration') : items.length > 1 ? 'Items considered' : live ? 'Finding a match' : 'Your listing'}</h3>${overview}
       ${
         ready && !t.demo
           ? items
@@ -1568,9 +1558,9 @@ function negotiation(t, hist = false) {
           : ''
       }
       ${t.window && route && (live || t.agreed) ? '<div class="meeting">' + i('clock', 16) + esc(t.window) + ' · proposed</div>' : ''}</section>
-    <section><h3>Negotiation timeline</h3><div class="turns" role="log" aria-live="polite">${timeline}${live ? '<small class="thinking">' + esc(steps.length && !timeline ? steps.at(-1).text : 'Waiting for agents…') + '</small>' : ''}</div>${why}</section></div>
+    <section><h3>Conversation</h3><div class="turns" role="log" aria-live="polite">${timeline}${live ? '<small class="thinking">' + esc(!timeline ? 'Checking listings…' : 'Waiting for agents…') + '</small>' : ''}</div>${why}</section></div>
     ${searchDetails}
-    ${t.away ? '<details><summary>Agent details</summary><p>' + esc(t.model) + '</p></details>' : ''}
+    ${t.model ? '<details><summary>Agent details</summary><p>' + esc(t.model) + '</p></details>' : ''}
     ${t.events ? '<details><summary>Agent activity</summary><pre>' + esc(t.events) + '</pre></details>' : ''}
     <div class="deal-bottom"><p>${t.demo ? 'Fictional listings. No messages, offers or reservations will be created.' : ready ? 'Changing or declining this draft stays private. Approving sends these terms and your display name to the other owners and holds the listings. Everyone must approve within 48 hours.' : live ? 'Keep this tab open. No one is contacted until you approve.' : t.room ? 'Manage this offer in its private room.' : note ? '' : 'No new offer was sent.'}</p><div>${actions}</div></div>`,
     'session',
@@ -1872,11 +1862,19 @@ function protocol() {
 }
 let geo
 document.addEventListener('click', async (e) => {
+  const filter = e.target.closest('[data-outcome]')
+  if (filter) return filterHistory(filter)
   const cmd = e.target.closest('[data-do]')?.dataset.do
   if (!cmd) return
   const [a, k, v] = cmd.split(':'),
     p = get(k),
     t = u.sessions.find((t) => t.key === k)
+  if (signed && a === 'quick') return identity?.draft ? profile() : modal('Set up your agent', quickForm(u))
+  if (signed && a === 'skip-setup') {
+    hideSetup(handle)
+    e.target.closest('.setup-invite')?.remove()
+    return
+  }
   if (signed && a === 'brief-open') {
     go('agent')
     return loadHistory()
@@ -2260,7 +2258,7 @@ document.addEventListener('submit', async (e) => {
     }
     if (form.id.startsWith('community-')) return await communitySubmit(form, d)
     if (form.id === 'draft-terms') return await reviseDraft(form, d)
-    if (form.id.startsWith('agent-')) {
+    if (form.id === 'quick-setup' || form.id.startsWith('agent-')) {
       alert.textContent = ''
       await saveAgent(form, d)
       return

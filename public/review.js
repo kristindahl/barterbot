@@ -1,4 +1,4 @@
-import { defaultsForAgent, preferenceFor, watchTerm, affinity } from './matching.js'
+import { windows, voices, styles, defaultsForAgent, preferenceFor, watchTerm, affinity } from './matching.js'
 // Both sites show the owner's view of the same private history. Never infer
 // a final cash amount from an earlier proposal or treat a draft as a trade.
 export function scopeOf(t) {
@@ -101,14 +101,17 @@ export function recapData(sessions, agent, now = Date.now()) {
   }
   return { ready, paused, passed }
 }
-function briefItem(p, label) {
+function briefImage(p) {
   const file = p.photos?.[0]
   const photo = Number.isInteger(file)
     ? 'photos/' + file + '.jpg'
     : /^https:\/\/project-ref\.invalid\//.test(file)
       ? file
       : ''
-  return `<div>${photo ? '<img loading="lazy" alt="" src="' + escape(photo) + '">' : ''}<span><small>${label}</small><strong>${escape(p.title)}</strong></span></div>`
+  return photo ? '<img loading="lazy" alt="" src="' + escape(photo) + '">' : ''
+}
+function briefItem(p, label) {
+  return `<div>${briefImage(p)}<span><small>${label}</small><strong>${escape(p.title)}</strong></span></div>`
 }
 function changedTerms(t, agent) {
   if (t.log.at(-1)?.decision === 'human') return awayNote(t, agent)
@@ -160,4 +163,269 @@ export function recap(sessions, u, little = false, compact = false) {
  ${sessions.length >= 30 ? '<small>Based on your 30 most recent negotiations.</small>' : ''}
  ${group(paused, 'Paused drafts')}${group(passed, 'Swaps that didn’t work out')}
  </div>`
+}
+
+// Keep the saved conversation in the viewer's perspective on either site.
+const background = new Set(['Discovery', 'Shortlist', 'Route check', 'Terms checked', 'Selection'])
+const passed = (e) => e.decision === 'decline' || e.label === 'Passed'
+const searchStep = (e) => background.has(e.label) && !e.decision
+export function conversation(t) {
+  return t.log
+    .filter((e) => !searchStep(e))
+    .map((e) => {
+      if ((!e.decision && !e.round && !passed(e)) || e.wording === 'summary')
+        return '<p class="trade-note">' + escape(e.text) + '</p>'
+      const human = e.decision === 'human'
+      const peer = e.owner && t.snapshot.find((p) => p.owner === e.owner)
+      const name = peer?.name?.replace(/ · Demo$/, '')
+      const who = human
+        ? 'You'
+        : e.owner
+          ? name
+            ? name + '’s agent'
+            : 'Other agent'
+          : t.agentName
+            ? t.agentName + ' · Your agent'
+            : 'Your agent'
+      return (
+        '<div class="turn exchange-line ' +
+        (e.owner ? 'theirs' : 'ours') +
+        '"><div><div class="speaker">' +
+        escape(who) +
+        ' <small>' +
+        escape(e.label || 'Update') +
+        '</small></div><p>' +
+        escape(e.text) +
+        '</p>' +
+        (e.terms ? '<span class="counter-terms">' + escape(e.terms) + '</span>' : '') +
+        '</div></div>'
+      )
+    })
+    .join('')
+}
+export function searchNotes(t) {
+  const events = t.log.filter(searchStep)
+  return events.length
+    ? '<details class="search-notes"><summary>How the search ran</summary>' +
+        events.map((e) => '<p>' + escape(e.text) + '</p>').join('') +
+        '</details>'
+    : ''
+}
+export function insightLink(history, agent) {
+  const n = insightData(history, agent).listings
+  return 'Agent insights · ' + n + (n === 1 ? ' distinct listing' : ' distinct listings') + ' →'
+}
+function outcomeTags(t, agent) {
+  const tags = ['all']
+  if (t.status === 'Review' && t.agreed && !t.room && !permissionOff(t, agent)) tags.push('review')
+  if (t.log.some((e) => e.decision === 'counter')) tags.push('counter')
+  if (t.status === 'No match' && t.log.some(passed)) tags.push('passed')
+  return tags
+}
+export function insightData(history, agent) {
+  const listings = new Set()
+  const counts = { all: 0, review: 0, counter: 0, passed: 0 }
+  let searches = 0,
+    checked = 0,
+    shortlisted = 0
+  for (const t of history) {
+    if (t.demo) continue
+    for (const tag of outcomeTags(t, agent)) counts[tag]++
+    for (const p of t.snapshot.slice(1)) if (p.id) listings.add(p.id)
+    // A browser scan can revisit the same listing. Away jobs only have a pair.
+    const scan = t.log.find((e) => e.label === 'Shortlist')
+    const legacy = scan?.text?.match(/^(\d+) trade listings? checked\. (\d+) shortlisted /)
+    const total = scan?.checked ?? Number(legacy?.[1]),
+      selected = scan?.shortlisted ?? Number(legacy?.[2])
+    if (
+      !t.away &&
+      Number.isSafeInteger(total) &&
+      total >= 0 &&
+      Number.isSafeInteger(selected) &&
+      selected >= 0 &&
+      selected <= total
+    ) {
+      searches++
+      checked += total
+      shortlisted += selected
+    }
+  }
+  return { ...counts, listings: listings.size, searches, checked, shortlisted }
+}
+export function insights(history, agent) {
+  const d = insightData(history, agent)
+  if (!d.all) return ''
+  const tally = (n, word) => n + ' ' + word + (n === 1 ? '' : word.endsWith('ch') ? 'es' : 's')
+  return `<section class="insight" aria-label="Agent insights">
+ <h2>Agent insights</h2>
+ <p><strong>${tally(d.listings, 'distinct listing')}</strong> in ${tally(d.all, 'saved search')} across both sites. ${history.length >= 30 ? 'Showing the latest 30.' : ''}</p>
+ ${d.searches ? '<p>' + tally(d.searches, 'browser search') + ' · ' + tally(d.checked, 'listing check') + ' · ' + d.shortlisted + ' shortlisted.' + (d.searches > 1 ? ' Repeat checks count separately.' : '') + '</p>' : ''}
+ <div class="outcomes" role="group" aria-label="Filter negotiation history">${Object.entries({
+   all: 'All',
+   review: 'To review',
+   counter: 'Countered',
+   passed: 'Agents passed',
+ })
+   .map(
+     ([key, title]) =>
+       `<button type="button" data-outcome="${key}" aria-pressed="${key === 'all'}" ${!d[key] ? 'disabled' : ''}>${title} <b>${d[key]}</b></button>`,
+   )
+   .join('')}</div></section>`
+}
+export function restoreFilter(key) {
+  const active = [...document.querySelectorAll('[data-outcome]:enabled')].find(
+    (b) => b.dataset.outcome === key,
+  )
+  if (active) filterHistory(active)
+}
+export function filterHistory(button) {
+  const root = button.closest('.insight').parentElement
+  for (const b of root.querySelectorAll('[data-outcome]'))
+    b.setAttribute('aria-pressed', String(b === button))
+  for (const row of root.querySelectorAll('[data-record]'))
+    row.hidden = !row.dataset.record.split(' ').includes(button.dataset.outcome)
+}
+export function swapItems(items) {
+  return (
+    '<div class="swap-items">' +
+    items
+      .map((p, i) => {
+        const role = i === 0 ? 'Your listing' : i === items.length - 1 ? 'In return' : 'Also in this swap'
+        const site = p.site === 'littleagain' ? 'Little Again' : 'BarterBot'
+        return `<div>${briefImage(p)}<span><small>${role} · ${site}</small><strong>${escape(p.title)}</strong></span><b>$${escape(p.value)}</b></div>`
+      })
+      .join('') +
+    '</div>'
+  )
+}
+export function historyRow(t, agent, little = false, status = t.status) {
+  const item = t.snapshot.at(-1)
+  const tags = outcomeTags(t, agent)
+  const decline = tags.includes('passed') && t.log.findLast(passed)
+  const reason =
+    decline?.text || (t.status === 'No match' && t.log.findLast((e) => e.label === 'Search ended')?.text)
+  const label =
+    t.away && !t.room
+      ? resultOf(t, agent)
+      : tags.includes('review')
+        ? 'Review proposal'
+        : decline
+          ? decline.owner
+            ? 'Their agent passed'
+            : 'Your agent passed'
+          : status
+  const time = new Date(t.time).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  const sub = termsOf(t) || reason || ''
+  return `<button type="button" data-record="${tags.join(' ')}" class="history-row ${little ? 'activity-row' : 'mini'}" data-do="${little ? 'draft' : 'session'}:${escape(t.key)}">
+ ${briefImage(item) || '<i aria-hidden="true">⇄</i>'}
+ <span><small>${escape(scopeOf(t))}${t.away ? ' · While away' : ''} · ${escape(time)}</small>
+ <strong>${t.snapshot.map((p) => escape(p.title)).join(' ⇄ ')}</strong>
+ ${sub ? '<small class="excerpt">' + escape(sub) + '</small>' : ''}</span>
+ <b>${escape(label)}</b></button>`
+}
+
+// This invitation can be dismissed locally. Preferences themselves live in the shared account.
+const introKey = (id) => 'marketplace:setup:' + id
+const hiddenInvites = new Set()
+export function hideSetup(id) {
+  hiddenInvites.add(id)
+  try {
+    localStorage.setItem(introKey(id), '1')
+  } catch {}
+}
+export function welcome(u, id, sessions) {
+  if (
+    !u ||
+    !id ||
+    u.demo ||
+    u.mine.length ||
+    sessions.length ||
+    u.agent?.wishlist?.length ||
+    u.agent?.away ||
+    hiddenInvites.has(id)
+  )
+    return ''
+  try {
+    if (localStorage.getItem(introKey(id))) return ''
+  } catch {}
+  return `<aside class="setup-invite"><div><strong>What would you trade for?</strong>
+ <p>Tell your agent what to look for. It can suggest a swap and negotiate the details. You decide what to send.</p></div>
+ <button type="button" data-do="quick" class="setup-start">Set up my agent</button>
+ <button type="button" data-do="skip-setup" class="setup-skip">Maybe later</button></aside>`
+}
+export function quickForm(u, little = false) {
+  const a = { ...defaultsForAgent(), ...u.agent }
+  const select = (name, title, list, value) =>
+    `<label>${title}<select name="${name}">${list.map(([v, label = v]) => `<option value="${v}" ${value === v ? 'selected' : ''}>${label}</option>`).join('')}</select></label>`
+  return `<form id="quick-setup" class="setup-form"><p>Once you list something, ${escape(a.name)} can compare offers, suggest a counter or walk away. You review the terms before sending an offer.</p>
+ <label>What’s on your wishlist?<textarea name="wishlist" maxlength="622" rows="2" placeholder="${little ? 'Board books, wooden train set' : 'Record player, guitar lessons'}">${escape(a.wishlist.join(', '))}</textarea></label>
+ <small>Separate items with commas. Your wishlist stays private.</small>
+ <div class="setup-pair"><label>Radius (miles)<input type="number" name="radius" min="1" max="500" required value="${escape(u.radius)}"></label>
+ ${select(
+   'hours',
+   'Pickup time',
+   ['Flexible', ...windows].map((h) => [h]),
+   u.hours,
+ )}</div>
+ ${select(
+   'style',
+   'Negotiation style',
+   [
+     ['Balanced', 'Balanced · Weigh fit and value'],
+     ['Firm', 'Firm · Protect my asking value'],
+     ['Flexible', 'Flexible · Consider alternatives'],
+   ],
+   a.style,
+ )}
+ ${select(
+   'voice',
+   'Conversation style',
+   voices.map((v) => [v]),
+   a.voice || 'Friendly',
+ )}
+ ${
+   a.away
+     ? '<p>Offline searches are on. Manage permissions in Agent settings.</p>'
+     : `<label class="setup-away"><input name="away" type="checkbox">Look for swaps on ${little ? 'Little Again' : 'BarterBot'} while I’m away</label>
+ <small>Optional. Hosted AI checks for local swaps with other opted-in owners every 15 minutes. You review private drafts. This won’t enable cash, messages or searches between sites.</small>`
+ }
+ <p>These preferences apply on both sites. You can change them in My agent.</p>
+ <div role="alert"></div><button class="setup-start">Save preferences</button>
+ <button type="button" class="setup-skip" data-do="close">Cancel</button></form>`
+}
+export function quickPatch(u, d, little = false) {
+  const a = { ...defaultsForAgent(), ...u.agent }
+  const wishlist = [
+    ...new Set(
+      d.wishlist
+        .split(/[,\n]/)
+        .map((x) => x.trim())
+        .filter(Boolean),
+    ),
+  ]
+  if (wishlist.length > 12 || wishlist.some((x) => x.length > 50))
+    throw Error('Enter up to 12 items, each 50 characters or fewer.')
+  if (a.watch && !wishlist.length)
+    throw Error('Keep at least one item or turn off your wishlist watch first.')
+  if (
+    !Number.isInteger(+d.radius) ||
+    +d.radius < 1 ||
+    +d.radius > 500 ||
+    !['Flexible', ...windows].includes(d.hours) ||
+    !styles.includes(d.style) ||
+    !voices.includes(d.voice)
+  )
+    throw Error('Check your search and negotiation preferences.')
+  Object.assign(a, { wishlist, voice: d.voice, style: d.style })
+  if (!a.away && d.away)
+    Object.assign(a, {
+      away: true,
+      awayBarter: !little,
+      awayLittle: little,
+      awayPartner: false,
+      awayCash: false,
+      askDetails: false,
+      receiveDetails: false,
+    })
+  return { agent: a, hours: d.hours, radius: +d.radius }
 }

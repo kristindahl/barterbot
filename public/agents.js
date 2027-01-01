@@ -691,11 +691,11 @@ export async function negotiate(me, target, prefs, update, signal) {
           return !check || check.state === 'verified'
         })
         .slice(0, 8)
-      if (!incoming.length && eligibleItems.length)
-        return stop('None of these listings confirms the details you asked for.')
       await update({
         owner: 0,
         label: 'Shortlist',
+        checked: roster.length,
+        shortlisted: incoming.length,
         text:
           roster.length +
           ' trade listing' +
@@ -704,6 +704,8 @@ export async function negotiate(me, target, prefs, update, signal) {
           incoming.length +
           ' shortlisted after availability, location, minimum value and category checks.',
       })
+      if (!incoming.length && eligibleItems.length)
+        return stop('None of these listings confirms the details you asked for.')
       if (!incoming.length) return stop('No available listing fits your distance, value and category limits.')
       let last = incoming[0]
       if (!target) {

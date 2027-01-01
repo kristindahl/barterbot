@@ -186,3 +186,370 @@ button.brief-link {
     padding: 8px 10px;
   }
 }
+
+/* Shared private workspace, with each marketplace's accents. */
+:is(.setup-invite, .setup-form, .exchange, .turns, .insight, .history-row) {
+  --accent: var(--blue, var(--ink));
+  --mine: #fff2b8;
+  --theirs: #f4f4f1;
+  overflow-wrap: anywhere;
+}
+[data-site='littleagain'] :is(.setup-invite, .setup-form, .exchange, .turns, .insight, .history-row) {
+  --mine: #e4eefb;
+  --theirs: #f1eee5;
+}
+.setup-invite {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 20px 0;
+  margin: 6px 0 18px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.setup-invite div {
+  flex: 1 1 365px;
+}
+.setup-invite strong,
+.insight h2 {
+  font-size: 22px;
+  font-weight: 740;
+  letter-spacing: -0.035em;
+  margin: 0;
+}
+.setup-invite p,
+.insight p {
+  font-size: 15px;
+  line-height: 1.5;
+  margin: 4px 0;
+  max-width: 70ch;
+}
+button.setup-start,
+button.setup-skip,
+.setup-form button {
+  padding: 11px 16px;
+  border-radius: 9px;
+  height: auto;
+  font-size: 15px;
+  line-height: 1.45;
+  font-weight: 620;
+}
+button.setup-start {
+  background: var(--accent);
+  color: white;
+}
+button.setup-skip {
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: var(--blue, var(--ink));
+}
+dialog form.setup-form {
+  display: block;
+  text-align: left;
+}
+dialog .setup-form label {
+  display: block;
+  margin: 15px 0 5px;
+  font-size: 15px;
+  font-weight: 650;
+}
+dialog .setup-form :is(input:not([type='checkbox']), textarea, select) {
+  width: 100%;
+  min-width: 0;
+  display: block;
+  margin: 6px 0 0;
+  min-height: 44px;
+  padding: 10px;
+  font-size: 16px;
+  background: white;
+  border: 1px solid #aaa;
+  border-radius: 8px;
+  color: var(--ink);
+  font-weight: 450;
+}
+dialog .setup-form textarea {
+  min-height: 62px;
+  resize: vertical;
+}
+dialog .setup-form p {
+  font-size: 16px;
+  line-height: 1.48;
+  margin: 12px 0;
+}
+dialog .setup-form small {
+  display: block;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.setup-pair {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  gap: 12px;
+}
+.setup-pair > * {
+  min-width: 0;
+}
+dialog .setup-form .setup-away {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  line-height: 1.45;
+}
+.setup-away input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+.setup-form [role='alert']:not(:empty) {
+  color: #a32b20;
+  margin-bottom: 12px;
+}
+.insight {
+  max-width: 850px;
+  margin: 18px auto 14px;
+  padding: 12px 0;
+}
+.member-page .insight {
+  max-width: none;
+}
+.insight .outcomes {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.insight .outcomes button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 14px;
+  padding: 10px 15px;
+  min-height: 42px;
+  background: transparent;
+}
+.insight .outcomes button[aria-pressed='true'],
+.insight .outcomes button:enabled:hover {
+  background: var(--accent);
+  color: white;
+  border-color: transparent;
+}
+.insight .outcomes button:disabled {
+  opacity: 0.59;
+  cursor: default;
+}
+.insight .outcomes b {
+  font-variant-numeric: tabular-nums;
+}
+main .insight-link {
+  display: block;
+  width: fit-content;
+  padding: 12px 0;
+  color: var(--blue, var(--ink));
+  font-size: 15px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+main .history-row[hidden] {
+  display: none !important;
+}
+main .history-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 90px;
+  height: auto;
+  text-align: left;
+  font-size: 16px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+main .history-row > span {
+  min-width: 0;
+  flex: 1;
+}
+main .history-row > span > * {
+  display: block;
+  margin: 3px 0;
+}
+main .history-row img,
+main .history-row > i {
+  width: 70px;
+  height: 68px;
+  object-fit: cover;
+  border-radius: 9px;
+}
+main .history-row > i {
+  display: grid;
+  place-items: center;
+  background: var(--mine);
+  font-style: normal;
+  font-size: 24px;
+}
+main .history-row b {
+  color: var(--accent);
+  font-size: 14px;
+}
+main .history-row .excerpt {
+  font-weight: 450;
+  font-size: 14px;
+  line-height: 1.45;
+}
+main .history-row:is(:hover, :focus-visible) strong {
+  text-decoration: underline;
+}
+dialog .turn.exchange-line {
+  display: flex;
+  justify-content: flex-start;
+  margin: 0;
+  padding: 6px 0;
+  line-height: 1.45;
+  font-size: 15px;
+}
+dialog .turn.exchange-line.ours {
+  justify-content: flex-end;
+}
+dialog .exchange-line > div {
+  max-width: 91%;
+  background: var(--theirs);
+  border-radius: 15px 15px 15px 3px;
+  padding: 11px 15px;
+}
+dialog .exchange-line.ours > div {
+  background: var(--mine);
+  border-radius: 15px 15px 3px 15px;
+}
+dialog .exchange-line .speaker {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 9px;
+  font-size: 13px;
+  font-weight: 700;
+}
+dialog .exchange-line .speaker small {
+  font-size: 12px;
+  color: inherit;
+  opacity: 0.78;
+  font-weight: 500;
+  margin: 0;
+}
+dialog .turn.exchange-line p {
+  color: var(--ink);
+  margin: 4px 0 0;
+  font-size: 15px;
+  line-height: 1.45;
+}
+dialog .turn.exchange-line .counter-terms {
+  display: block;
+  background: transparent;
+  color: inherit;
+  border-radius: 0;
+  border-top: 1px solid #0002;
+  margin-top: 9px;
+  padding: 8px 0 0;
+  font-size: 13px;
+  font-weight: 650;
+}
+dialog .exchange .trade-note,
+dialog .turns .trade-note {
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: center;
+  padding: 6px 0;
+}
+dialog .search-notes {
+  margin: 14px 0;
+  font-size: 14px;
+}
+@media (max-width: 590px) {
+  .insight .outcomes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .insight .outcomes button {
+    font-size: 13px;
+    padding: 9px 11px;
+    gap: 4px;
+  }
+  main .history-row.mini,
+  main .member-page .history-row.activity-row {
+    display: grid;
+    grid-template-columns: 52px 1fr;
+    gap: 0 11px;
+    align-items: start;
+    padding: 13px 0;
+  }
+  main .history-row > img,
+  main .history-row > i {
+    width: 52px;
+    height: 52px;
+    margin-top: 4px;
+  }
+  main .history-row > b {
+    grid-column: 2;
+    max-width: none;
+  }
+  dialog .exchange-line > div {
+    max-width: 94%;
+  }
+}
+@media (max-width: 440px) {
+  .setup-pair {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  dialog form.setup-form .setup-start {
+    width: 100%;
+  }
+}
+dialog .swap-items > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+dialog .swap-items span {
+  flex: 1;
+  min-width: 0;
+}
+dialog .swap-items img {
+  width: 56px;
+  height: 54px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+dialog .swap-items small,
+dialog .exchange-line .speaker small,
+dialog .setup-form small {
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+}
+dialog .swap-items small {
+  display: block;
+  font-size: 13px;
+  opacity: 0.8;
+  margin: 0 0 3px;
+}
+dialog .swap-items b {
+  white-space: nowrap;
+}
+dialog .exchange-line .speaker small {
+  font-weight: 600;
+}
+dialog .session .turns,
+dialog.session .turns {
+  max-height: none;
+  overflow: visible;
+}

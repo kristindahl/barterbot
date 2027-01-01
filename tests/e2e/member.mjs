@@ -221,11 +221,27 @@ test('A live Little Again proposal opens on BarterBot and can be declined privat
     const b = await visitor(browser, 1250)
     await b.login(owner)
     await b.click('talk')
+    await b.loc('[data-outcome=review]').click()
+    await b.loc('.history-row').waitFor()
+    assert.match(await b.loc('.insight').innerText(), /1 distinct listing/)
+    assert.match(await b.loc('.insight').innerText(), /1 shortlisted/)
+    if (process.env.BB_SNAPSHOTS)
+      await b.page.screenshot({ path: process.env.BB_SNAPSHOTS + '/history-barter.png' })
     await b.click('session:' + entry.key)
+    await b.loc('.turn.exchange-line.theirs').first().waitFor()
+    if (process.env.BB_SNAPSHOTS)
+      await b.page.screenshot({ path: process.env.BB_SNAPSHOTS + '/dialog-barter.png' })
     await b.loc('[data-do="accept:' + entry.key + '"]').waitFor()
     await click('close')
     await click('negotiations')
+    await loc('[data-outcome=review]').click()
+    if (process.env.BB_SNAPSHOTS)
+      await page.screenshot({ path: process.env.BB_SNAPSHOTS + '/history-family.png' })
     await click('draft:' + entry.key)
+    await loc('.exchange-line.ours').first().waitFor()
+    assert(await loc('dialog').evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+    if (process.env.BB_SNAPSHOTS)
+      await page.screenshot({ path: process.env.BB_SNAPSHOTS + '/dialog-family.png', fullPage: true })
     await click('dismiss:' + entry.key)
     await loc('#teach-agent [name=skip]').check()
     await loc('#teach-agent .primary').click()
@@ -335,6 +351,142 @@ test('Little Again bookmarks follow the account across browsers and stay separat
     await c.loc('#saved-note button').click()
     await c.loc(selector + '[aria-pressed=true]').waitFor()
     healthy()
+  } finally {
+    await browser.close()
+  }
+})
+
+test('Quick setup saves shared preferences and needs explicit consent for one site', async () => {
+  const browser = await openBrowser()
+  try {
+    for (const little of [true, false]) {
+      const owner = await register(little ? 'begin_family' : 'begin_barter', 'Boston, MA')
+      const c = await visitor(browser, little ? 375 : 1230)
+      if (little) await enterShop(c, owner, 'login')
+      else await c.login(owner)
+      const { loc, click, page } = c
+      await loc('.setup-invite').waitFor()
+      await click('quick')
+      assert(!(await loc('#quick-setup [name=away]').isChecked()))
+      await c.fill('wishlist', 'Guitar lessons, used books, used books')
+      await c.fill('radius', '18')
+      await c.select('hours', 'Weekday evening')
+      await loc('#quick-setup [name=style]').selectOption('Firm')
+      await c.select('voice', 'Direct')
+      if (little) await loc('#quick-setup [name=away]').check()
+      assert(await loc('dialog').evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+      if (process.env.BB_SNAPSHOTS)
+        await page.screenshot({ path: process.env.BB_SNAPSHOTS + '/setup-' + little + '.png' })
+      await loc('#quick-setup .setup-start').click()
+      await loc('dialog').waitFor({ state: 'hidden' })
+      await loc('main h1').filter({ hasText: 'My agent' }).waitFor()
+      const { profile: p } = (await owner.call('browse')).account
+      assert.equal(p.radius, 18)
+      assert.equal(p.hours, 'Weekday evening')
+      assert.deepEqual(p.agent.wishlist, ['Guitar lessons', 'used books'])
+      assert.equal(p.agent.style, 'Firm')
+      assert.equal(p.agent.voice, 'Direct')
+      assert.equal(!!p.agent.away, little)
+      if (little) assert(p.agent.awayLittle && !p.agent.awayBarter)
+      assert(!p.agent.awayCash && !p.agent.askDetails && !p.agent.receiveDetails && !p.agent.awayPartner)
+      const other = await visitor(browser, 390)
+      if (little) {
+        await other.login(owner)
+        await other.go('/#agent')
+      } else await enterShop(other, owner, 'agent')
+      await other.click('quick')
+      assert.equal(await other.loc('#quick-setup [name=radius]').inputValue(), '18')
+      assert.equal(await other.loc('#quick-setup [name=voice]').inputValue(), 'Direct')
+      assert.equal(await other.loc('#quick-setup [name=away]').count(), little ? 0 : 1)
+      await other.click('close')
+      assert.equal(c.model.length + other.model.length, 0)
+      healthy()
+    }
+  } finally {
+    await browser.close()
+  }
+})
+
+test('Both histories separate listing checks, repeated items, counters and reasons for passing', async () => {
+  const owner = await register('history_reader', 'Boston, MA')
+  const peer = await register('history_peer', 'Boston, MA')
+  const own = { ...(await list(owner)), owner: owner.id, name: 'Jo' }
+  const first = {
+    ...own,
+    id: crypto.randomUUID(),
+    title: 'Lamp <script>',
+    owner: peer.id,
+    name: 'Mae',
+  }
+  const second = { ...first, id: crypto.randomUUID(), site: 'littleagain', title: 'Wooden puzzles' }
+  const earlier = {
+    label: 'Shortlist',
+    text: '5 trade listings checked. 2 shortlisted after availability, location, minimum value and category checks.',
+  }
+  const decline = { decision: 'decline', label: 'Walked away', text: 'I need a lamp, so I’ll pass.' }
+  const counter = {
+    decision: 'counter',
+    owner: first.owner,
+    label: 'Counteroffer',
+    text: 'Would Sunday work?',
+    terms: 'Sunday afternoon',
+  }
+  for (const [item, log, away] of [
+    [first, [earlier, counter, decline], false],
+    [first, [decline], true],
+    [
+      second,
+      [{ label: 'Shortlist', checked: 4, shortlisted: 1, text: 'Shortlist complete.' }, counter],
+      false,
+    ],
+  ]) {
+    const entry = {
+      key: crypto.randomUUID(),
+      time: Date.now(),
+      snapshot: [own, item].map(({ floor, ...p }) => p),
+      ids: [own.id, item.id],
+      log,
+      agreed: log.length === 2,
+      status: log.length === 2 ? 'Review' : 'No match',
+      away,
+    }
+    await owner.call('saveHistory', { entry })
+  }
+  const browser = await openBrowser()
+  try {
+    for (const little of [true, false]) {
+      const c = await visitor(browser, little ? 375 : 1220)
+      if (little) await enterShop(c, owner, 'negotiations')
+      else {
+        await c.login(owner)
+        await c.click('talk')
+      }
+      const { loc, page } = c
+      await loc('.history-row').nth(2).waitFor()
+      assert.match(await loc('.insight').innerText(), /2 distinct listings in 3 saved searches/)
+      assert.match(await loc('.insight').innerText(), /2 browser searches · 9 listing checks · 3 shortlisted/)
+      assert.equal(await loc('.history-row script').count(), 0)
+      for (const [type, n] of [
+        ['counter', 2],
+        ['review', 1],
+        ['passed', 2],
+        ['all', 3],
+      ]) {
+        await loc('[data-outcome=' + type + ']').click()
+        assert.equal(await loc('.history-row:visible').count(), n)
+        if (type === 'passed')
+          assert.equal(
+            await loc('.history-row:visible .excerpt').filter({ hasText: decline.text }).count(),
+            2,
+          )
+      }
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+      await loc('[data-outcome=passed]').click()
+      await loc('.history-row:visible').first().click()
+      await loc('dialog .exchange-line').filter({ hasText: decline.text }).waitFor()
+      assert.equal(c.model.length, 0)
+      healthy()
+    }
   } finally {
     await browser.close()
   }

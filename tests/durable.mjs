@@ -1356,3 +1356,54 @@ await negotiate({ ...trial, gap: 0, split: 15 }, null, undefined, async ({ messa
     'Verified AI-authored declines, signed cash gaps, no extra request on valid text, bounded optional writing and safe status on failure',
   )
 }
+
+{
+  const { quickPatch, insightData, conversation } = await import('../public/review.js')
+  const active = {
+    name: 'Pip',
+    away: true,
+    awayBarter: true,
+    awayPartner: true,
+    awayCash: true,
+    cash: true,
+    cap: 17,
+    watch: true,
+    askDetails: true,
+    receiveDetails: true,
+    memory: { skip: [] },
+  }
+  const input = {
+    wishlist: 'Desk, Books',
+    voice: 'Direct',
+    style: 'Balanced',
+    hours: 'Flexible',
+    radius: '27',
+  }
+  const patch = quickPatch({ agent: active }, input, true)
+  assert.deepEqual(patch.agent, {
+    ...active,
+    wishlist: ['Desk', 'Books'],
+    voice: 'Direct',
+    style: 'Balanced',
+  })
+  assert.throws(() => quickPatch({ agent: active }, { ...input, wishlist: '' }))
+  assert.throws(() => quickPatch({ agent: active }, { ...input, radius: 501 }))
+  const paused = {
+    away: true,
+    status: 'Review',
+    agreed: true,
+    snapshot: [{ id: 'mine' }, { id: 'other' }],
+    log: [],
+  }
+  assert.equal(insightData([paused, { ...paused, demo: true }], {}).review, 0)
+  assert.equal(insightData([paused, { ...paused, demo: true }], active).review, 1)
+  const html = conversation({
+    ...paused,
+    log: [
+      { label: 'Discovery', text: 'private internals' },
+      { decision: 'decline', wording: 'summary', text: 'No swap. <script>' },
+    ],
+  })
+  assert.doesNotMatch(html, /private internals|<script>|Your agent/)
+  assert.match(html, /No swap/)
+}
