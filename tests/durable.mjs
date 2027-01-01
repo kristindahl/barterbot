@@ -120,7 +120,7 @@ assert.doesNotMatch(
 assert.match(changeOfTerms, /Espresso machine/)
 assert.equal(
   matching.mismatch('Blocks', 'Cart'),
-  'Thanks, but I’m holding out for “Blocks”. I’ll pass on “Cart”.',
+  'Thanks, but I’m holding out for blocks. I’ll pass on the cart.',
 )
 assert.doesNotMatch(
   matching.bargainingLine({ move: 'counter', get: 'Bike', give: 'Desk' }),
@@ -1114,4 +1114,73 @@ await negotiate({ ...trial, gap: 0, split: 15 }, null, undefined, async ({ messa
     'Does that work for you?',
   )
   assert.equal(matching.checkedDialogue("Let's swap the desk!", { ...context, move: 'offer' }), '')
+}
+
+// A clear refusal without an accurate reason is insufficient, even with a valid AI decision.
+{
+  const ctx = {
+    basis: 'different_use',
+    move: 'decline',
+    fit: 'unrelated',
+    get: 'Board books about trains',
+    give: 'Alphabet blocks',
+    want: 'Wooden puzzles',
+    voice: 'Direct',
+    slot: morning,
+  }
+  const exact = 'I need wooden puzzles, so I’ll pass.'
+  assert.equal(matching.checkedDialogue(exact, ctx), exact)
+  for (const draft of [
+    "Sorry, I can't make that trade.",
+    'No thanks.',
+    'I’ll pass, I need a desk.',
+    'I need books. I’ll pass on wooden puzzles.',
+    'I’m not looking for wooden puzzles. I’ll pass.',
+    'I need wooden puzzles. I can’t do Saturday morning.',
+    'I need wooden puzzles, but my minimum is high. I’ll pass.',
+  ]) {
+    assert.equal(matching.checkedDialogue(draft, ctx), '', draft)
+    assert.equal(
+      matching.conversationalLine({ basis: ctx.basis, plain: draft }, ctx),
+      'I’ll pass on the board books. I need wooden puzzles.',
+    )
+  }
+  const seats = [
+    { listing: { title: 'Small writing desk', value: 85 }, wants: 'Tent' },
+    { listing: { title: 'Family tent', value: 110 }, wants: 'Writing desk', voice: 'Direct' },
+  ]
+  const turn = { slot: morning, source: 'structured', basis: 'value', fit: 'requested' }
+  const turns = [
+    { ...turn, action: 'offer', adjustment: 13 },
+    { ...turn, action: 'counter', adjustment: 25 },
+    { ...turn, action: 'counter', adjustment: 19 },
+    { ...turn, action: 'decline', line: "Sorry, I can't make that trade." },
+  ]
+  assert.equal(matching.explainTurn(seats, turns, 3), 'Even with $19 from you, I’d be $6 short. I’ll pass.')
+  for (const v of matching.voices) {
+    const partial = matching.bargainingLine({
+      ...ctx,
+      fit: 'requested',
+      voice: v,
+      shortfall: 6,
+      pay: -19,
+      responding: true,
+    })
+    assert.match(partial, /\$19.*\$6/)
+    assert.doesNotMatch(partial, /Saturday|limit|minimum|maximum|budget|condition/i)
+    const opposite = matching.bargainingLine({ ...ctx, fit: 'requested', voice: v, shortfall: 4, pay: 12 })
+    assert.match(opposite, /\$12/)
+    assert.match(opposite, /\$4/)
+  }
+  assert.doesNotMatch(
+    matching.bargainingLine({
+      ...ctx,
+      fit: 'requested',
+      want: 'Board books',
+      shortfall: 0,
+      pay: 0,
+      responding: true,
+    }),
+    /unavailable|can’t make|time doesn’t/,
+  )
 }

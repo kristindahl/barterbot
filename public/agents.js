@@ -513,7 +513,7 @@ export async function negotiate(me, target, prefs, update, signal) {
             if (requirement && requirement.state !== 'verified') {
               decision.decision = 'decline'
               decision.message = requirementPass(listing.want, requirement, listing.voice, terms.receive.size)
-            } else if (!matches) {
+            } else if (!matches && decision.decision !== 'decline') {
               decision.decision = 'decline'
               decision.message = mismatch(listing.want, terms.receive.title, listing.voice)
             } else
@@ -761,8 +761,8 @@ export async function negotiate(me, target, prefs, update, signal) {
         opening.route = 'none'
         opening.message = requirementPass(me.want, requirement, agent.voice, last.size)
       } else if (
-        opening.fit === 'unrelated' ||
-        (opening.route !== 'none' && !(await fitsRequest(me.want, last)))
+        opening.route !== 'none' &&
+        (opening.fit === 'unrelated' || !(await fitsRequest(me.want, last)))
       ) {
         opening.route = 'none'
         opening.message = mismatch(me.want, last.title, agent.voice)

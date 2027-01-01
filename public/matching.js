@@ -563,19 +563,21 @@ function wording(voice, friendly, direct, collaborative) {
   return voice === 'Direct' ? direct : voice === 'Collaborative' ? collaborative : friendly
 }
 export function mismatch(want, title, voice) {
-  return want && want !== 'Open to offers'
-    ? wording(
-        voice,
-        'Thanks, but I’m holding out for “' + want + '”. I’ll pass on “' + title + '”.',
-        'I’ll pass. I need “' + want + '”.',
-        'I’m looking for “' + want + '”, so “' + title + '” won’t work for me. Let’s skip this one.',
-      )
-    : wording(
-        voice,
-        'Thanks for thinking of me. I’ll pass on “' + title + '”.',
-        'I’ll pass on “' + title + '”.',
-        'I don’t think we have a fit this time. Let’s leave it here.',
-      )
+  const offered = itemName(title)
+  if (!want || want === 'Open to offers' || want.trim().toLowerCase() === title?.trim().toLowerCase())
+    return wording(
+      voice,
+      'Thanks for thinking of me. I don’t have a use for ' + offered + ' right now.',
+      'I’ll pass. I don’t need ' + offered + ' right now.',
+      'I don’t think I’d use ' + offered + ' enough to make the swap worthwhile.',
+    )
+  const requested = /^[A-Za-z][a-z]+(?: [a-z]+){0,3}s$/.test(want) ? want.toLowerCase() : '“' + want + '”'
+  return wording(
+    voice,
+    'Thanks, but I’m holding out for ' + requested + '. I’ll pass on ' + offered + '.',
+    'I’ll pass on ' + offered + '. I need ' + requested + '.',
+    'I’m looking for ' + requested + ', so ' + offered + ' won’t work for me. Let’s skip this one.',
+  )
 }
 export function economics(give, get, pay = 0) {
   const net = get - give - pay
@@ -637,7 +639,7 @@ export function dialoguePrompt(properties) {
   return (
     'Decide first. For that move write 3 different texts to the other person. warm = chatty, plain = brief, shared = use we. Each is a complete 4-11 word message. Omit numbers, money and times shown separately. No promises or invented facts. ' +
     reply +
-    ' For a decline say why you would pass.'
+    ' If declining, name what you need instead or explain why the last bid falls short. Never just apologize. Do not blame a workable time.'
   )
 }
 export const dialogueFields = {
@@ -670,7 +672,7 @@ export function voiceDraft(response, voice) {
 
 // Display text cannot supply an amount, move, time or party to the trade.
 // Mask a single validated money clause, then run the normal language checks.
-export function checkedDialogue(text, { move, fit, pay = 0, get, slot, changedTime, multi }) {
+export function checkedDialogue(text, { move, fit, pay = 0, want, get, slot, changedTime, multi }) {
   if (typeof text !== 'string' || !text.trim() || text.length > 155 || multi) return ''
   const s = text.trim()
   if (/[^a-zA-Z .,!?$0-9'’–—-]/.test(s) || /\.{2,}|\w\.\w/.test(s)) return ''
@@ -699,14 +701,36 @@ export function checkedDialogue(text, { move, fit, pay = 0, get, slot, changedTi
     !decline
   )
     return ''
-  if (
-    decline &&
-    (!/\b(?:pass|skip|keep|decline|no thanks|not for me|too (?:much|steep)|doesn['’]t work|can['’]t|holding out|keep looking)\b/i.test(
-      s,
-    ) ||
-      /[?$]|\b(?:sounds good|works for me|how about|let['’]s|open to)\b/i.test(s))
-  )
-    return ''
+  if (decline) {
+    // Value and timing are reconstructed from the prior bid. For an item mismatch
+    // keep model prose only if it actually explains the unmet request.
+    if (fit !== 'unrelated' || !want || want === 'Open to offers' || !get) return ''
+    const words = (value) =>
+      ' ' +
+      value
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim() +
+      ' '
+    const request = words(want)
+    const need = words(s).replace(/ (?:a|an|the|some) /g, ' ')
+    const item = request.replace(/^ (?:a|an|the|some) /, ' ')
+    if (
+      item.trim().length < 3 ||
+      words(get).includes(item) ||
+      !['need', 'looking for', 'waiting for', 'holding out for', 'after', 'hoping for'].some((verb) =>
+        need.includes(' ' + verb + item),
+      )
+    )
+      return ''
+    if (
+      !/\b(?:pass|decline|holding out|keep looking|no thanks|won['’]t work)\b/i.test(s) ||
+      /[?$]|\b(?:sounds good|works for me|how about|let['’]s|open to|time|pickup|schedule|busy|condition|too|value|price|gap|instead of looking|don['’]t|not|no longer|never|you need|you are|you['’]re|can['’]t afford)\b/i.test(
+        s,
+      )
+    )
+      return ''
+  }
   if (
     acceptance &&
     (/\?|\b(?:how about|what if|instead|rather|change|different|more|prefer|only if|can you|could you|would you)\b/i.test(
@@ -1070,7 +1094,11 @@ export function bargainingLine({
         ' Could we also move pickup to ' + when + '?',
       )
     : ''
-  if (fit === 'unrelated') return mismatch(want, get, voice)
+  if (fit === 'unrelated') {
+    if (!give || (want && want !== 'Open to offers' && want.toLowerCase() !== get?.toLowerCase()))
+      return mismatch(want, get, voice)
+    move = 'decline'
+  }
   // A third owner receives our item, so never suggest a direct handoff.
   if (multi && move === 'offer')
     return say(
@@ -1088,12 +1116,17 @@ export function bargainingLine({
       'Could we meet at ' + amount + (pay > 0 ? ' from me?' : ' from your side?'),
     )
   }
-  if (responding && move === 'decline') {
-    const terms = pay ? ' with $' + Math.abs(pay) + (pay > 0 ? ' from me' : ' from you') : ''
+  if (responding && move === 'decline' && !pay && shortfall <= 0) {
     return say(
-      'Thanks for suggesting ' + when + '. I think I’d rather keep ' + outgoing + ' after all.',
-      'I’ll pass on meeting ' + meeting + ' for this swap' + terms + '.',
-      'Thanks for working with me. I’d still rather keep ' + outgoing + '.',
+      'Thanks for suggesting ' +
+        when +
+        '. I’d still rather keep ' +
+        outgoing +
+        ' than trade for ' +
+        incoming +
+        '.',
+      'Even with pickup ' + meeting + ', I’d rather keep ' + outgoing + ' than take ' + incoming + '.',
+      'We found a time, but I’d get more use out of ' + outgoing + ' than ' + incoming + '. I’ll pass.',
     )
   }
   if (responding && ['recommend', 'revise'].includes(move)) {
@@ -1157,29 +1190,52 @@ export function bargainingLine({
       why + (basis === 'pickup' ? ' That gives us a time we can both make.' : ' I’d be open to that swap.'),
     )
   }
-  if (move === 'decline') {
-    if (shortfall > 0)
+  if (move === 'decline' || move === 'none') {
+    if (shortfall > 0) {
+      const gap = '$' + shortfall
+      if (pay < 0) {
+        const cash = '$' + -pay
+        return say(
+          'Thanks for offering ' + cash + '. That still leaves me ' + gap + ' short, so I’ll pass.',
+          'Even with ' + cash + ' from you, I’d be ' + gap + ' short. I’ll pass.',
+          'The ' + cash + ' helps, but we’re still ' + gap + ' apart. I’ll keep ' + outgoing + '.',
+        )
+      }
+      if (pay > 0)
+        return say(
+          'I like ' + incoming + ', but adding $' + pay + ' would leave me ' + gap + ' short. I’ll pass.',
+          'I’d be ' + gap + ' short if I added $' + pay + '. I’ll pass.',
+          'With $' + pay + ' on my side, we’d still be ' + gap + ' apart. I’d rather keep ' + outgoing + '.',
+        )
       return say(
-        'Thanks for asking! With a $' + shortfall + ' gap, I’ll hang on to ' + outgoing + '.',
-        'I’ll pass. The $' + shortfall + ' gap is too much.',
-        'We’re still $' + shortfall + ' apart, so I’ll keep ' + outgoing + ' this time.',
+        'I like ' + incoming + ', but I’d be giving up ' + gap + ' in a straight swap. I’ll pass.',
+        lead(outgoing) + ' is listed ' + gap + ' higher. I’ll pass on a straight swap.',
+        'We’re ' + gap + ' apart on value. I’d rather keep ' + outgoing + ' this time.',
       )
+    }
     if (pay > 0)
       return say(
         'I’d pass on putting $' + pay + ' on top of ' + outgoing + ' for ' + incoming + '.',
-        'I won’t add $' + pay + '. I’ll pass.',
-        'I can’t add $' + pay + ' to the swap. Let’s leave it here.',
+        'I’d rather keep ' + outgoing + ' than add $' + pay + ' for ' + incoming + '.',
+        'I like the swap, but adding $' + pay + ' for ' + incoming + ' is more than I’d do. I’ll pass.',
       )
     if (pay < 0)
       return say(
-        'Thanks, but even with the extra $' + -pay + ' I’d keep ' + outgoing + '.',
-        'I’ll keep ' + outgoing + ', even with the extra $' + -pay + '.',
-        'Even with the extra $' + -pay + ', this swap doesn’t work for me. Let’s pass.',
+        'Thanks for offering $' +
+          -pay +
+          ' with ' +
+          incoming +
+          '. I’d still get more use out of ' +
+          outgoing +
+          '.',
+        'I’d rather keep ' + outgoing + ' than take ' + incoming + ' plus $' + -pay + '.',
+        'Even with $' + -pay + ' from you, I’d rather keep ' + outgoing + ' than swap for ' + incoming + '.',
       )
+    if (fit === 'useful_substitute' && want && want !== 'Open to offers') return mismatch(want, get, voice)
     return say(
-      'Thanks for offering ' + incoming + '. I think I’ll keep ' + outgoing + '.',
-      'I’ll pass and keep ' + outgoing + '.',
-      'I don’t see a swap that works here. Let’s leave it for now.',
+      'Thanks for the offer. I’d get more use out of ' + outgoing + ' than ' + incoming + ', so I’ll pass.',
+      'I’d rather keep ' + outgoing + ' than trade for ' + incoming + '.',
+      'I can see why you suggested it, but I’d rather keep ' + outgoing + ' than swap for ' + incoming + '.',
     )
   }
   if (move === 'counter_swap')
