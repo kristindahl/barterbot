@@ -152,16 +152,31 @@ export const defaultsForAgent = () => ({
 export function midpoint(gap) {
   return Math.abs(gap) >= 2 ? Math.sign(gap) * Math.ceil(Math.abs(gap) / 2) : 0
 }
+// A final bid must move strictly inside two authorized amounts. Round odd
+// dollars towards the higher-value item. Never reveal either owner's limit.
+export function compromise(first, second) {
+  if (![first, second].every(Number.isSafeInteger) || first * second < 0 || Math.abs(first - second) < 2)
+    return 0
+  return Math.sign(first + second) * Math.ceil(Math.abs(first + second) / 2)
+}
+export function pricePoints(gap) {
+  const half = midpoint(gap)
+  return [gap, half, compromise(0, half), compromise(half, gap)].filter(Boolean)
+}
 // Positive means the initiating owner pays at pickup.
-export function adjustment(me, other, agent, split = false) {
+export function localGap(me, other, agent) {
   if (
     !agent?.cash ||
     !other.allowCash ||
     [me, other].some((p) => service(p) || p.method === 'Remote' || p.mode === 'Cash only')
   )
     return 0
-  const delta = split ? midpoint(other.value - me.value) : other.value - me.value
-  return Math.abs(delta) <= agent.cap ? delta : 0
+  return other.value - me.value
+}
+export function adjustment(me, other, agent, split = false) {
+  const gap = localGap(me, other, agent)
+  const delta = split ? midpoint(gap) : gap
+  return delta && Math.abs(delta) <= agent.cap ? delta : 0
 }
 export function watchTerm(p, terms = []) {
   const words = [p.title, p.cat, p.kind, p.specialty].filter(Boolean).join(' ').toLowerCase()
@@ -870,6 +885,18 @@ export function bargainingLine({
       'Would you trade ' + incoming + ' in a three-way swap?',
       'Could we bring in a third person to make a swap for ' + incoming + ' work?',
     )
+  if (move === 'counter_price') {
+    const offer = pay > 0 ? 'I add $' + pay : 'you add $' + -pay
+    return say(
+      'Could we meet in the middle? How about ' +
+        when +
+        ', with $' +
+        Math.abs(pay) +
+        (pay > 0 ? ' from me?' : ' from you?'),
+      'How about ' + when + ' if ' + offer + '?',
+      'I can do ' + when + '. Could we meet in between if ' + offer + '?',
+    )
+  }
   if (responding && move === 'decline') {
     const terms = pay ? ' with $' + Math.abs(pay) + (pay > 0 ? ' from me' : ' from you') : ''
     return say(
@@ -1066,17 +1093,19 @@ export function explainTurn(seats, turns, index) {
     basis: basisSchema.enum.includes(t.basis) ? t.basis : undefined,
     condition: other.condition,
     slot: t.slot,
-    responding: previous?.action === 'counter' && t.slot !== turns[0].slot,
+    responding: previous?.action === 'counter' && (index === 3 || t.slot !== turns[0].slot),
     move:
-      t.action === 'accept'
-        ? 'recommend'
-        : changed
-          ? !pay
-            ? 'counter_swap'
-            : me.listing.value + pay === other.value
-              ? 'counter_cash'
-              : 'counter_split'
-          : t.action,
+      changed && index === 2
+        ? 'counter_price'
+        : t.action === 'accept'
+          ? 'recommend'
+          : changed
+            ? !pay
+              ? 'counter_swap'
+              : me.listing.value + pay === other.value
+                ? 'counter_cash'
+                : 'counter_split'
+            : t.action,
     changedTime: t.action === 'counter' && t.slot !== previous.slot,
     fit: t.fit,
     want: me.wants,

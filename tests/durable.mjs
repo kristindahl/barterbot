@@ -898,3 +898,54 @@ for (const [action, lastAmount] of [
   )
   assert.equal(result.at(-1).adjustment, lastAmount)
 }
+
+// A new bid may move strictly between two individually authorized amounts.
+{
+  const owners = structuredClone(pair)
+  owners[0].p.floor = 95
+  owners[1].p.floor = 95
+  for (const { m } of owners)
+    Object.assign(m.profile.agent, { away: true, cash: true, awayCash: true, cap: 40, memory: undefined })
+  const inputs = packet({ entries: owners, slots: [afternoon] }, job)
+  const reply = async ({ messages, response_format }) => {
+    const input = JSON.parse(messages[1].content)
+    const i = input.turns.length
+    const action = ['offer_cash', 'counter_split', 'counter_price', 'recommend'][i]
+    assert(response_format.json_schema.schema.properties.action.enum.includes(action))
+    if (i === 2) assert.equal(input.myOptions.counter_price.cash, 'receive $30')
+    if (i === 3) assert.deepEqual(input.priorNet, { net: 'ahead $10', cash: 'pay $30' })
+    return { fit: 'requested', basis: 'value', action, slot: i ? afternoon : morning }
+  }
+  const priceTurns = await negotiate(inputs, null, undefined, reply)
+  const result = outcome(job, owners, priceTurns)
+  assert.equal(result.adjustment, -30)
+  assert.equal(result.log[3].owner, owners[1].m.id)
+  assert.match(result.log[2].text, /\$30/)
+  for (const amount of [-40, -31, -20, -19, 0, 30]) {
+    assert.throws(() =>
+      outcome(
+        job,
+        owners,
+        priceTurns.map((t, i) => (i >= 2 ? { ...t, adjustment: amount } : t)),
+      ),
+    )
+  }
+  assert.throws(() => outcome(job, owners, priceTurns.slice(0, 3)))
+  assert.throws(() =>
+    outcome(
+      job,
+      owners,
+      priceTurns.map((t, i) => (i === 3 ? { ...t, adjustment: -20 } : t)),
+    ),
+  )
+  const refusal = priceTurns.map((t, i) => (i === 3 ? { ...t, action: 'decline', adjustment: 0 } : t))
+  assert.equal(outcome(job, owners, refusal).status, 'No match')
+  const budget = await negotiate(inputs, null, { cost: 1500000 }, async (q) => {
+    if (JSON.parse(q.messages[1].content).turns.length === 2) {
+      assert(!q.response_format.json_schema.schema.properties.action.enum.includes('counter_price'))
+      return { fit: 'requested', action: 'recommend', slot: afternoon, basis: 'value' }
+    }
+    return reply(q)
+  })
+  assert.equal(budget.length, 3)
+}

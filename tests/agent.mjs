@@ -9,6 +9,7 @@ const origin = 'https://market.example'
 const other = 'https://peer.example'
 globalThis.location = new URL(origin)
 globalThis.sessionStorage = { getItem: () => JSON.stringify({ token: 'test-session' }) }
+let haggle = false
 let splitOffer = false
 let allow = false,
   invalid = false,
@@ -49,7 +50,11 @@ globalThis.fetch = async (url, options = {}) => {
           }
         : data.available
           ? {
-              decision: rejectRevision ? 'decline' : 'revise',
+              decision: rejectRevision
+                ? 'decline'
+                : haggle && data.counter_price
+                  ? 'counter_price'
+                  : 'revise',
               window: data.available[0],
               message: rejectRevision
                 ? 'This costs more than the benefit to my owner.'
@@ -215,6 +220,9 @@ const bid = await run(cheap, { ...prefs, market: [higher] })
 assert.equal(bid.adjustment, 30)
 assert.equal(bid.round, 2)
 assert(savedEvents.some((e) => e.terms?.includes('Requests $30')))
+haggle = true
+assert.equal((await run(cheap, { ...prefs, market: [higher] })).adjustment, 15)
+haggle = false
 splitOffer = true
 const partial = await run(cheap, { ...prefs, market: [higher] })
 assert.equal(partial.adjustment, 15)

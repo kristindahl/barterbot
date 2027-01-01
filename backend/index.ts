@@ -7,7 +7,8 @@ import {
   miles,
   styles,
   voices,
-  adjustment,
+  localGap,
+  pricePoints,
   supportedFit,
   requirementCheck,
   affinity,
@@ -1361,7 +1362,8 @@ async function handle(req: Request) {
         a?.cash &&
           b?.cash &&
           Math.abs(delta) <= b.cap &&
-          (adjustment(first.p, other, a) === delta || adjustment(first.p, other, a, true) === delta),
+          Math.abs(delta) <= a.cap &&
+          pricePoints(localGap(first.p, other, a)).includes(delta),
         'Cash terms have changed or exceed an owner’s limit. Try an item-only trade.',
         409,
       )

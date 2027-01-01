@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 
-import { places, windows, categories, service, miles, styles, adjustment } from '../public/matching.js'
+import { places, windows, categories, service, miles, styles, localGap, pricePoints } from '../public/matching.js'
 const root = fileURLToPath(new URL('../public', import.meta.url))
 const code = stripTypeScriptTypes(
   fs.readFileSync(root + '/../backend/index.ts', 'utf8').replace(/^import \{[^}]*\} from .*$/gm, ''),
@@ -112,10 +112,11 @@ new Function(
   'service',
   'miles',
   'styles',
-  'adjustment',
+  'localGap',
+  'pricePoints',
   'fetch',
   code,
-)(Deno, () => db, places, windows, categories, service, miles, styles, adjustment, mockFetch)
+)(Deno, () => db, places, windows, categories, service, miles, styles, localGap, pricePoints, mockFetch)
 const call = async (action, fields = {}, status = 200, auth = true) => {
   const response = await handler(
     new Request(site, {

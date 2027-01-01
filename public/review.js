@@ -61,6 +61,8 @@ export function awayNote(t, agent) {
   if (t.log.at(-1)?.decision === 'human')
     return 'You revised this draft. Check the updated terms before sending.'
   const counter = t.log.find((e) => e.decision === 'counter')
+  if (t.log.filter((e) => e.decision === 'counter').length === 2)
+    return 'The agents settled on a revised price for you to review. Only you can send the offer.'
   if (counter && counter.terms?.includes(' → '))
     return 'The other agent suggested a different pickup time. Your agent recommends the revised swap.'
   if (counter) return 'Your agent recommends the revised terms. You decide whether to send the offer.'

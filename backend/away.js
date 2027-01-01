@@ -1,5 +1,6 @@
 import {
   suggestedAdjustment,
+  compromise,
   skipSuggestion,
   feedbackPenalty,
   preferenceFor,
@@ -198,10 +199,11 @@ export function outcome(job, entries, turns) {
     agreed = false
   const options = windows.filter((w) => entries.every(({ m }) => ['Flexible', w].includes(m.profile.hours)))
   const openingSlots = windows.filter((w) => ['Flexible', w].includes(entries[0].m.profile.hours))
-  if (!options.length || !Array.isArray(turns) || !turns.length || turns.length > 3) throw Error('Incomplete')
+  if (!options.length || !Array.isArray(turns) || !turns.length || turns.length > 4) throw Error('Incomplete')
   for (const [i, t] of turns.entries()) {
     const choices = [
       ['offer', 'decline'],
+      ['accept', 'counter', 'decline'],
       ['accept', 'counter', 'decline'],
       ['accept', 'decline'],
     ][i]
@@ -215,8 +217,13 @@ export function outcome(job, entries, turns) {
     )
       throw Error('Invalid')
     const next = t.adjustment ?? 0
+    const lastBid = i === 2 && t.action === 'counter'
+    // Both endpoints have passed both caps and floors. A strict interior
+    // price is safe only for that exchange, with the same direction and time.
+    if (lastBid && (!next || t.slot !== time || next !== compromise(turns[0].adjustment ?? 0, delta)))
+      throw Error('Invalid compromise')
     if (
-      (next !== 0 && next !== gap && next !== cashGap(entries, true)) ||
+      (!lastBid && t.action !== 'accept' && next !== 0 && next !== gap && next !== cashGap(entries, true)) ||
       (t.action === 'decline' ? next !== 0 : !meetsFloors(entries, next))
     )
       throw Error('Cash terms')
@@ -235,8 +242,8 @@ export function outcome(job, entries, turns) {
     const structured = t.source === 'structured' && basisSchema.enum.includes(t.basis)
     const text = explainTurn(seats, turns, i)
     log.push({
-      round: i === 2 ? 2 : 1,
-      owner: i === 1 ? entries[1].m.id : 0,
+      round: i >= 2 ? 2 : 1,
+      owner: i % 2 ? entries[1].m.id : 0,
       decision: { offer: 'offer', counter: 'counter', accept: 'recommend', decline: 'decline' }[t.action],
       label: { offer: 'Proposed', counter: 'Counteroffer', accept: 'Recommended', decline: 'Walked away' }[
         t.action
@@ -248,7 +255,7 @@ export function outcome(job, entries, turns) {
             time +
             (delta
               ? ' · You ' + (delta > 0 ? 'add' : 'receive') + ' $' + Math.abs(delta) + ' at pickup'
-              : gap
+              : gap || cashGap(entries, true)
                 ? ' · Items only'
                 : ''),
       text,

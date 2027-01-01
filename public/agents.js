@@ -16,6 +16,7 @@ import {
   miles,
   windows,
   suggestedAdjustment,
+  compromise,
   economics,
   affinity,
   supportedFit,
@@ -523,7 +524,7 @@ export async function negotiate(me, target, prefs, update, signal) {
                 fit: decision.fit,
                 kind: terms.receive.kind,
                 size: terms.receive.size,
-                responding: terms.round > 1 && terms.previousTime !== terms.window,
+                responding: terms.round > 1 && (terms.revisedPrice || terms.previousTime !== terms.window),
                 pay:
                   decision.decision === 'counter_split'
                     ? -split
@@ -555,6 +556,7 @@ export async function negotiate(me, target, prefs, update, signal) {
     delta = 0,
     possibleGap = 0,
     splitGap = 0,
+    revisedPrice = false,
     openingTime,
     common
   const offerTerms = () =>
@@ -573,6 +575,7 @@ export async function negotiate(me, target, prefs, update, signal) {
         ...(round === 1 && deal.length === 2 && splitGap ? { split: splitGap } : {}),
         askGap: round === 1 && deal.length === 2 ? possibleGap : 0,
         previousTime: openingTime,
+        revisedPrice,
         round,
         window,
       })
@@ -848,9 +851,12 @@ export async function negotiate(me, target, prefs, update, signal) {
       const allowed = common.filter((w) => counters.every((c) => c.window === w))
       if (!allowed.length || round >= 2)
         return stop('The proposed handoff falls outside at least one owner’s availability.')
+      const middle = deal.length === 2 ? compromise(delta, asked) : 0
       const revision = await think(
         style +
-          ' Respond to the specific counter. Would the revised swap still be worthwhile for your owner? The item is the same. Reassess the cash and handoff time. Choose revise to put the new terms back to the other side, or decline to walk away.',
+          (middle
+            ? ' Respond to the price counter. Choose counter_price to meet between the two amounts, revise for their exact terms, or decline.'
+            : ' Respond to the specific counter. Would the revised swap still be worthwhile for your owner? The item is the same. Reassess the cash and handoff time. Choose revise to put the new terms back to the other side, or decline to walk away.'),
         {
           previous: window,
           giving: me.title,
@@ -858,13 +864,23 @@ export async function negotiate(me, target, prefs, update, signal) {
           receiving: deal.at(-1).title,
           givingValue: me.value,
           receivingValue: deal.at(-1).value,
+          ...(middle
+            ? {
+                openingNet: economics(me.value, deal.at(-1).value, delta),
+                counter_price: economics(me.value, deal.at(-1).value, middle),
+              }
+            : {}),
           revisedNet: economics(me.value, deal.at(-1).value, asked),
           replies: counters.map((c) => ({ change: c.decision, window: c.window })),
           ...(asked ? { cashAtPickup: asked > 0 ? 'You pay $' + asked : 'You receive $' + -asked } : {}),
           available: allowed,
         },
-        { decision: choice('revise', 'decline'), window: choice(...allowed) },
+        {
+          decision: choice('revise', ...(middle ? ['counter_price'] : []), 'decline'),
+          window: choice(...allowed),
+        },
       )
+      const revised = revision.decision === 'counter_price' ? middle : asked
       revision.message = bargainingLine({
         basis: revision.basis,
         condition: deal.at(-1).condition,
@@ -872,8 +888,8 @@ export async function negotiate(me, target, prefs, update, signal) {
         responding: revision.window !== window,
         voice: agent.voice,
         slot: revision.window,
-        pay: asked,
-        shortfall: me.value + asked - deal.at(-1).value,
+        pay: revised,
+        shortfall: me.value + revised - deal.at(-1).value,
         give: me.title,
         get: deal.at(-1).title,
         want: me.want,
@@ -888,14 +904,17 @@ export async function negotiate(me, target, prefs, update, signal) {
         })
         return answer(null)
       }
-      delta = asked
+      revisedPrice = revision.decision === 'counter_price'
+      delta = revised
       window = revision.window
       await update({
         owner: 0,
         round: round + 1,
         window,
         adjustment: delta,
-        label: 'Revised offer',
+        ...(revision.decision === 'counter_price'
+          ? { decision: 'counter', label: 'Counteroffer' }
+          : { label: 'Revised offer' }),
         terms: offerTerms(),
         text: revision.message,
       })

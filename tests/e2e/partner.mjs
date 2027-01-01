@@ -7,6 +7,7 @@ import { sites } from '../../public/partner.js'
 import { openBrowser, visitor, healthy, site } from './browser.mjs'
 after(() => SQL.close())
 let session,
+  bargaining = false,
   blocked = false,
   revoke = false,
   calls = 0
@@ -106,8 +107,10 @@ globalThis.fetch = async (url, opts = {}) => {
           message: {
             content: JSON.stringify({
               fit: 'requested',
-              basis: ['item', 'value', 'value'][data.turns.length],
-              action: ['offer', 'counter_cash', 'recommend'][data.turns.length],
+              basis: data.turns.length ? 'value' : 'item',
+              action: (bargaining
+                ? ['offer', 'counter_split', 'counter_price', 'recommend']
+                : ['offer', 'counter_cash', 'recommend'])[data.turns.length],
               slot: data.possibleTimes[0],
             }),
           },
@@ -459,5 +462,31 @@ test('Agent questions respect owner identity, expiry, cancellation, opt-out and 
     } finally {
       await run('rollback')
     }
+  }
+})
+
+test('The fourth cross-site turn checks the final rounded price with the receiving site', async () => {
+  await run('begin')
+  try {
+    const users = await setup('priced')
+    await logout(users)
+    const before = calls
+    rounds.length = 0
+    bargaining = true
+    assert.equal((await tick()).saved, 1)
+    assert.equal(calls - before, 4)
+    assert.deepEqual(rounds, ['barterbot', 'littleagain', 'barterbot', 'littleagain'])
+    assert.equal(sessions.size, 0)
+    await loginAgain(users[0])
+    const [draft] = (await users[0].call('history')).sessions
+    assert(draft.agreed && draft.partner && draft.away)
+    assert.deepEqual(draft.log.map((m) => m.decision), ['offer', 'counter', 'counter', 'recommend'])
+    assert.match(draft.log[1].terms, /You add \$3 at pickup/)
+    assert.match(draft.log[2].terms, /You add \$2 at pickup/)
+    assert.equal(draft.adjustment, 2)
+    await logout([users[0]])
+  } finally {
+    bargaining = false
+    await run('rollback')
   }
 })

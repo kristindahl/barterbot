@@ -53,7 +53,7 @@ async function inventory(name, other) {
     c.approval !== 'both' ||
     h?.protocol !== protocol ||
     h.review !== c.catalog ||
-    h.maxTurns !== 3 ||
+    h.maxTurns !== 4 ||
     h.effect !== 'read' ||
     h.consent !== 'both'
   )

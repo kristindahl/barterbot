@@ -80,7 +80,7 @@
     "hosted": {
       "protocol": "family-review/1",
       "review": "/api/family",
-      "maxTurns": 3,
+      "maxTurns": 4,
       "effect": "read",
       "consent": "both"
     }

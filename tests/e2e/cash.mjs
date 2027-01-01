@@ -44,11 +44,13 @@ globalThis.fetch = async (url, opts) => {
     }
     assert.equal(
       data.cashAtPickup,
-      data.turns.length === 1
-        ? 'I receive $40'
-        : split && data.turns.length === 2
-          ? 'I add $20'
-          : 'I add $40',
+      data.turns.length === 3
+        ? 'I receive $10'
+        : data.turns.length === 1
+          ? 'I receive $40'
+          : split && data.turns.length === 2
+            ? 'I add $20'
+            : 'I add $40',
     )
     assert.doesNotMatch(opts.body, /awayCash|\bcap\b/)
     return Response.json({
@@ -56,7 +58,12 @@ globalThis.fetch = async (url, opts) => {
         {
           message: {
             content: JSON.stringify({
-              action: ['offer', split ? 'counter_split' : 'counter_cash', 'recommend'][data.turns.length],
+              action: [
+                'offer',
+                split ? 'counter_split' : 'counter_cash',
+                split ? 'counter_price' : 'recommend',
+                'recommend',
+              ][data.turns.length],
               slot: data.possibleTimes[0],
               reason: [
                 'The espresso machine fits my request. Would you trade it for a standing desk?',
@@ -106,7 +113,7 @@ const act = async (u, token, action, fields = {}) => {
 
 async function offline(prefix, useSplit = false) {
   split = useSplit
-  const amount = split ? 20 : 40
+  const amount = split ? 10 : 40
   const a = await register(prefix + '_a'),
     b = await register(prefix + '_b')
   for (const u of [a, b])
@@ -118,7 +125,7 @@ async function offline(prefix, useSplit = false) {
   turns = 0
   assert.equal(sessions.size, 0)
   assert.equal((await tick()).saved, 1)
-  assert.equal(turns, 3)
+  assert.equal(turns, split ? 4 : 3)
   assert.equal(sessions.size, 0)
   for (const u of [a, b]) {
     u.token = (await api(null, 'login', { handle: u.handle, password: u.password })).token
@@ -129,7 +136,15 @@ async function offline(prefix, useSplit = false) {
   const [draft] = (await a.call('history')).sessions
   assert.equal((await b.call('history')).sessions.length, 0)
   assert.equal(draft.adjustment, amount)
-  assert(draft.log[1].terms.includes('You add $' + amount))
+  assert(draft.log[1].terms.includes('You add $' + (split ? 20 : amount)))
+  if (split) {
+    assert.deepEqual(
+      draft.log.map((t) => t.decision),
+      ['offer', 'counter', 'counter', 'recommend'],
+    )
+    assert.equal(draft.log[3].owner, draft.log[1].owner)
+    assert.equal(draft.log[2].terms, draft.log[3].terms)
+  }
   assert.equal(draft.log[1].label, 'Counteroffer')
   assert(draft.away && draft.status === 'Review')
   const send = () => create(draft.snapshot, [], draft.window, amount, draft.key)
@@ -211,15 +226,15 @@ test('Cash permission withdrawal, cap changes before reservation and release', a
   assert((await b.call('browse')).market.some((p) => p.id === draft.ids[0]))
   await close()
 })
-test('A signed-out midpoint requires a second human approval of the exact amount', async () => {
+test('A signed-out price concession requires a second human approval of the exact amount', async () => {
   const { a, b, draft, send, close } = await offline('approve', true)
   split = false
   await assert.rejects(create(draft.snapshot, [], draft.window, 19, draft.key))
   await assert.rejects(create(draft.snapshot, [], draft.window, 40, draft.key))
   const token = await send()
-  assert.equal((await view(a, token)).adjustment, 20)
+  assert.equal((await view(a, token)).adjustment, 10)
   await b.call('approve', { token, version: 1, adjustment: 40 }, 409)
-  assert.equal((await act(b, token, 'approve', { adjustment: 20 })).status, 'Reserved')
+  assert.equal((await act(b, token, 'approve', { adjustment: 10 })).status, 'Reserved')
   const browser = await openBrowser()
   try {
     const c = await visitor(browser, 390)
