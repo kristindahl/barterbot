@@ -122,6 +122,17 @@ export async function negotiate(work, oidc, meter = { cost: 0 }, infer = gateway
             : ['recommend', 'counter'].includes(action)
               ? last.adjustment || 0
               : 0
+    // Firm agents try to improve a price before recommending it. Compare the
+    // actual, signed cash flow for this seat, never an owner's private cap.
+    // Leave every valid counter and the option to decline to the model.
+    const firmCounter =
+      me.style === 'Firm' && actions.some((a) => a.startsWith('counter_') && sign * (quote - change(a)) >= 2)
+    if (firmCounter) {
+      for (const samePrice of ['recommend', 'counter']) {
+        const pos = actions.indexOf(samePrice)
+        if (pos !== -1) actions.splice(pos, 1)
+      }
+    }
     const choicesForOwner = Object.fromEntries(
       actions
         .filter((a) => a !== 'decline')
@@ -161,6 +172,11 @@ export async function negotiate(work, oidc, meter = { cost: 0 }, infer = gateway
         'Final bid. They moved toward your price. If the item is useful and the remaining difference is worthwhile, recommend these exact terms for review. Otherwise decline.'
     } else if (i === 2) {
       strategy = 'Respond to the change. The pickup fits. Recommend a worthwhile revision or decline.'
+    }
+    if (firmCounter) {
+      strategy =
+        (priceChoice ? 'Respond to the change. Use counter_price to meet between bids. ' : '') +
+        'Your owner chose Firm. For a suitable trade, seek better terms now. Select the price counter that best protects your owner while keeping the trade workable. Decline if the item or terms are unsuitable.'
     }
     const messages = [
       {
@@ -240,15 +256,17 @@ export async function negotiate(work, oidc, meter = { cost: 0 }, infer = gateway
             action: {
               type: 'string',
               enum: actions,
-              description: actions.includes('counter_price')
-                ? 'counter_price is a final compromise between the bids.'
-                : actions.includes('counter_split')
-                  ? 'Balance fair value and a workable compromise.'
-                  : timeChange
-                    ? 'A shared time is available. Counter if the item fits.'
-                    : cashRequest
-                      ? 'Request the gap for a good fit.'
-                      : 'Recommend means worthwhile for review only. Decline a mismatch.',
+              description: firmCounter
+                ? 'Counter for a good match. Decline a poor fit.'
+                : actions.includes('counter_price')
+                  ? 'counter_price is a final compromise between the bids.'
+                  : actions.includes('counter_split')
+                    ? 'Balance fair value and a workable compromise.'
+                    : timeChange
+                      ? 'A shared time is available. Counter if the item fits.'
+                      : cashRequest
+                        ? 'Request the gap for a good fit.'
+                        : 'Recommend means worthwhile for review only. Decline a mismatch.',
             },
             slot: {
               type: 'string',

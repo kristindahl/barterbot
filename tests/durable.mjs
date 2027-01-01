@@ -285,6 +285,7 @@ assert.throws(() => outcome(job, candidate.entries, [turns[0], turns[2]]))
 assert.equal(outcome(job, candidate.entries, [{ ...turns[0], action: 'decline' }]).status, 'No match')
 // Full and midpoint amounts require both owners’ limits and floors. The lower valued item travels with cash.
 const pair = structuredClone(candidate.entries)
+for (const { m } of pair) m.profile.agent.style = 'Balanced'
 const [one, two] = pair
 one.p.value = 140
 for (const { m } of pair) Object.assign(m.profile.agent, { cash: true, cap: 40, awayCash: true })
@@ -906,13 +907,24 @@ for (const [action, lastAmount] of [
   owners[0].p.floor = 95
   owners[1].p.floor = 95
   for (const { m } of owners)
-    Object.assign(m.profile.agent, { away: true, cash: true, awayCash: true, cap: 40, memory: undefined })
+    Object.assign(m.profile.agent, {
+      style: 'Firm',
+      away: true,
+      cash: true,
+      awayCash: true,
+      cap: 40,
+      memory: undefined,
+    })
   const inputs = packet({ entries: owners, slots: [afternoon] }, job)
   const reply = async ({ messages, response_format }) => {
     const input = JSON.parse(messages[1].content)
     const i = input.turns.length
     const action = ['offer_cash', 'counter_split', 'counter_price', 'recommend'][i]
     assert(response_format.json_schema.schema.properties.action.enum.includes(action))
+    if (i === 1 || i === 2) {
+      assert(!Object.hasOwn(input.myOptions, 'recommend'))
+      assert(response_format.json_schema.schema.properties.action.enum.includes('decline'))
+    }
     if (i === 2) {
       assert.equal(input.myOptions.counter_price.cash, 'receive $30')
       assert.match(messages[0].content, /counter_price/)
