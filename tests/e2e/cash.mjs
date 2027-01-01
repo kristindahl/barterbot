@@ -371,11 +371,32 @@ test('Signed-out dialogue exercises use three normal holds, never send offers an
   const before = await counts()
   const spent = (await run('select * from bb_spend where settled')).length
   const original = globalThis.fetch
-  let calls = 0
+  let calls = 0,
+    authored = 0
   globalThis.fetch = async (url, opts) => {
     if (!url.endsWith('/chat/completions')) return original(url, opts)
     assert.equal(sessions.size, 0)
     const { messages, response_format } = JSON.parse(opts.body)
+    if (response_format.json_schema.schema.properties.reply) {
+      assert.deepEqual(JSON.parse(messages[1].content), {
+        need: 'Alphabet blocks',
+        offered: 'Three-tier nursery cart',
+      })
+      authored++
+      return Response.json({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                reply: 'Thanks, I’ll pass. I need alphabet blocks.',
+                alternative: 'No.',
+              }),
+            },
+          },
+        ],
+        usage: { prompt_tokens: 200, completion_tokens: 25 },
+      })
+    }
     assert.match(messages[0].content, /Judge the incoming item/)
     assert.doesNotMatch(messages[1].content, /fixture dialogue|prompt injection/)
     const { turns, possibleTimes, I_get } = JSON.parse(messages[1].content)
@@ -408,13 +429,17 @@ test('Signed-out dialogue exercises use three normal holds, never send offers an
     )
     assert(
       runs.every(
-        (r) => r.turns.every((t) => t.source === 'structured') && r.costNano === 47000 * r.turns.length,
+        (r) =>
+          r.turns.every((t) => t.source === 'structured') &&
+          r.costNano === 47000 * r.turns.length + (r.actions[0] === 'decline' ? 30000 : 0),
       ),
     )
     await tick({ exercise: 'dialogue' })
     await tick({ exercise: 'dialogue' })
     await tick({ exercise: 'dialogue' }, 503)
     assert.equal(calls, 18)
+    assert.equal(authored, 3)
+    assert.equal(runs[2].turns[0].line, 'Thanks, I’ll pass. I need alphabet blocks.')
     assert.equal((await run('select * from bb_spend where settled')).length, spent + 9)
     assert.deepEqual(await counts(), before)
   } finally {

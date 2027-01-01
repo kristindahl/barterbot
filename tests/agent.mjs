@@ -38,47 +38,50 @@ globalThis.fetch = async (url, options = {}) => {
     const { messages } = JSON.parse(options.body)
     const data = JSON.parse(messages[1].content)
     prompts.push(messages)
-    const reply = data.publicInstructions
-      ? { summary: data.description }
-      : data.offeredObjects
-        ? {
-            purpose: 'making espresso',
-            basis: 'item',
-            warm: 'That espresso machine caught my eye. Could you add $30?',
-            fit: 'requested',
-            route: data.offeredObjects.at(-1).code,
-            window: windows[0],
-            chatReply: 'The espresso machine matches the kitchen item I requested.',
-          }
-        : data.available
+    const reply = data.keep
+      ? { reply: 'I’ll pass. I’d rather keep my desk for now.', alternative: 'No thanks.' }
+      : data.publicInstructions
+        ? { summary: data.description }
+        : data.offeredObjects
           ? {
-              decision: rejectRevision
-                ? 'decline'
-                : haggle && data.counter_price
-                  ? 'counter_price'
-                  : 'revise',
-              window: data.available[0],
-              message: rejectRevision
-                ? 'This costs more than the benefit to my owner.'
-                : 'I’ll see you then.',
+              purpose: 'making espresso',
+              basis: 'item',
+              warm: 'That espresso machine caught my eye. Could you add $30?',
+              fit: 'requested',
+              route: data.offeredObjects.at(-1).code,
+              window: windows[0],
+              chatReply: 'The espresso machine matches the kitchen item I requested.',
             }
-          : data.options
-            ? { id: data.options[0].id, message: 'Selection' }
-            : {
-                purpose: 'working while standing',
-                fit: rejectItem ? 'unrelated' : 'requested',
-                decision: data.differenceAtPickup
-                  ? splitOffer
-                    ? 'counter_split'
-                    : 'counter_cash'
-                  : data.availableTimes.includes(data.proposedTime)
-                    ? 'recommend'
-                    : 'counter',
-                window: data.availableTimes.includes(data.proposedTime)
-                  ? data.proposedTime
-                  : data.availableTimes[0],
-                message: 'Check',
+          : data.available
+            ? {
+                ...(rejectRevision ? { basis: 'item', warm: 'Sorry, no.' } : {}),
+                decision: rejectRevision
+                  ? 'decline'
+                  : haggle && data.counter_price
+                    ? 'counter_price'
+                    : 'revise',
+                window: data.available[0],
+                message: rejectRevision
+                  ? 'This costs more than the benefit to my owner.'
+                  : 'I’ll see you then.',
               }
+            : data.options
+              ? { id: data.options[0].id, message: 'Selection' }
+              : {
+                  purpose: 'working while standing',
+                  fit: rejectItem ? 'unrelated' : 'requested',
+                  decision: data.differenceAtPickup
+                    ? splitOffer
+                      ? 'counter_split'
+                      : 'counter_cash'
+                    : data.availableTimes.includes(data.proposedTime)
+                      ? 'recommend'
+                      : 'counter',
+                  window: data.availableTimes.includes(data.proposedTime)
+                    ? data.proposedTime
+                    : data.availableTimes[0],
+                  message: 'Check',
+                }
     return new Response(
       'data: ' +
         JSON.stringify({
@@ -235,6 +238,8 @@ assert.equal((await run(cheap, { ...prefs, market: [{ ...higher, allowCash: fals
 rejectRevision = true
 assert.equal(await run(cheap, { ...prefs, market: [higher] }), null)
 assert.equal(savedEvents.at(-1).label, 'Walked away')
+assert.deepEqual(JSON.parse(prompts.at(-1)[1].content), { keep: 'Desk' })
+assert.equal(savedEvents.at(-1).text, 'I’ll pass. I’d rather keep my desk for now.')
 rejectRevision = false
 rejectItem = true
 assert.equal(await run(cheap, { ...prefs, market: [higher] }), null)

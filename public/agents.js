@@ -25,6 +25,9 @@ import {
   requirementPass,
   mismatch,
   conversationalLine,
+  declineSummary,
+  writeDecline,
+  voiceDraft,
   addDialogue,
   evaluateTrade,
   evaluateCounter,
@@ -335,6 +338,40 @@ async function infer(call, model, parentSpan, instruction, data, properties, sig
   }
   return result
 }
+// Keep the same origin, authorized router and invocation trace. Never add
+// billable requests to a visitor's custom provider or a guest preview.
+async function messageFor(result, context, call, model, parentSpan, signal) {
+  if (
+    context.move !== 'decline' ||
+    !basisSchema.enum.includes(result.basis) ||
+    guestPreview ||
+    (fallback && !native)
+  )
+    return conversationalLine(result, context)
+  const generate = async ({ messages, response_format }) => {
+    signal?.throwIfAborted()
+    try {
+      const response = await call({
+        messages,
+        model,
+        parentSpan,
+        schema: response_format.json_schema.schema,
+        tools: [],
+        signal,
+      })
+      return JSON.parse(response.content)
+    } catch {
+      signal?.throwIfAborted()
+      return null
+    }
+  }
+  const text = await writeDecline(
+    context,
+    voiceDraft(result, context.voice),
+    settings.routerOverride || fallback ? null : generate,
+  )
+  return text || declineSummary(context)
+}
 const styleGuide = {
   Firm: 'Protect value. Prefer direct trades of equal or greater value and close matches over compromises.',
   Balanced: 'Balance usefulness, value and ease of handoff. Prefer a direct trade if equally useful.',
@@ -517,29 +554,36 @@ export async function negotiate(me, target, prefs, update, signal) {
               decision.decision = 'decline'
               decision.message = mismatch(listing.want, terms.receive.title, listing.voice)
             } else
-              decision.message = conversationalLine(decision, {
-                basis: decision.basis,
-                condition: terms.receive.condition,
-                move: decision.decision,
-                voice: listing.voice,
-                slot: decision.window,
-                fit: decision.fit,
-                kind: terms.receive.kind,
-                size: terms.receive.size,
-                revisedPrice: terms.revisedPrice,
-                responding: terms.round > 1 && (terms.revisedPrice || terms.previousTime !== terms.window),
-                pay:
-                  decision.decision === 'counter_split'
-                    ? -split
-                    : decision.decision === 'counter_cash'
-                      ? -terms.askGap
-                      : -terms.receiveCash,
-                shortfall: listing.value - terms.receive.value - terms.receiveCash,
-                give: listing.title,
-                get: terms.receive.title,
-                want: listing.want,
-                changedTime: !fits,
-              })
+              decision.message = await messageFor(
+                decision,
+                {
+                  basis: decision.basis,
+                  condition: terms.receive.condition,
+                  move: decision.decision,
+                  voice: listing.voice,
+                  slot: decision.window,
+                  fit: decision.fit,
+                  kind: terms.receive.kind,
+                  size: terms.receive.size,
+                  revisedPrice: terms.revisedPrice,
+                  responding: terms.round > 1 && (terms.revisedPrice || terms.previousTime !== terms.window),
+                  pay:
+                    decision.decision === 'counter_split'
+                      ? -split
+                      : decision.decision === 'counter_cash'
+                        ? -terms.askGap
+                        : -terms.receiveCash,
+                  shortfall: listing.value - terms.receive.value - terms.receiveCash,
+                  give: listing.title,
+                  get: terms.receive.title,
+                  want: listing.want,
+                  changedTime: !fits,
+                },
+                call,
+                model,
+                parentSpan,
+                signal,
+              )
             return {
               owner: member.owner,
               id: listing.id,
@@ -767,23 +811,30 @@ export async function negotiate(me, target, prefs, update, signal) {
         opening.route = 'none'
         opening.message = mismatch(me.want, last.title, agent.voice)
       } else
-        opening.message = conversationalLine(opening, {
-          basis: opening.basis,
-          shortfall:
-            me.value - last.value + (candidates[Number(opening.route)] === me ? Math.min(0, cashGap) : 0),
-          condition: last.condition,
-          multi: opening.route !== 'none' && candidates[Number(opening.route)] !== me,
-          move: opening.route === 'none' ? 'decline' : 'offer',
-          voice: agent.voice,
-          slot: opening.window,
-          fit: opening.fit,
-          kind: last.kind,
-          size: last.size,
-          pay: candidates[Number(opening.route)] === me ? Math.min(0, cashGap) : 0,
-          want: me.want,
-          give: me.title,
-          get: last.title,
-        })
+        opening.message = await messageFor(
+          opening,
+          {
+            basis: opening.basis,
+            shortfall:
+              me.value - last.value + (candidates[Number(opening.route)] === me ? Math.min(0, cashGap) : 0),
+            condition: last.condition,
+            multi: opening.route !== 'none' && candidates[Number(opening.route)] !== me,
+            move: opening.route === 'none' ? 'decline' : 'offer',
+            voice: agent.voice,
+            slot: opening.window,
+            fit: opening.fit,
+            kind: last.kind,
+            size: last.size,
+            pay: candidates[Number(opening.route)] === me ? Math.min(0, cashGap) : 0,
+            want: me.want,
+            give: me.title,
+            get: last.title,
+          },
+          agentCall,
+          model,
+          parentSpan,
+          signal,
+        )
       window = openingTime = opening.window
       const selected = candidates[Number(opening.route)]
       deal = !selected ? [] : selected === me ? [me, last] : [me, selected, last]
@@ -884,19 +935,26 @@ export async function negotiate(me, target, prefs, update, signal) {
         },
       )
       const revised = revision.decision === 'counter_price' ? middle : asked
-      revision.message = conversationalLine(revision, {
-        basis: revision.basis,
-        condition: deal.at(-1).condition,
-        move: revision.decision,
-        responding: revision.window !== window,
-        voice: agent.voice,
-        slot: revision.window,
-        pay: revised,
-        shortfall: me.value + revised - deal.at(-1).value,
-        give: me.title,
-        get: deal.at(-1).title,
-        want: me.want,
-      })
+      revision.message = await messageFor(
+        revision,
+        {
+          basis: revision.basis,
+          condition: deal.at(-1).condition,
+          move: revision.decision,
+          responding: revision.window !== window,
+          voice: agent.voice,
+          slot: revision.window,
+          pay: revised,
+          shortfall: me.value + revised - deal.at(-1).value,
+          give: me.title,
+          get: deal.at(-1).title,
+          want: me.want,
+        },
+        agentCall,
+        model,
+        parentSpan,
+        signal,
+      )
       if (revision.decision === 'decline') {
         await update({
           owner: 0,

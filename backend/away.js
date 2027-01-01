@@ -261,7 +261,15 @@ export function outcome(job, entries, turns) {
       text,
       ...(structured ? { basis: t.basis } : {}),
       source: structured ? 'structured' : 'rules',
-      wording: structured && t.line === text ? 'generated' : 'standard',
+      ...(structured && t.action === 'decline' && t.rewritten === true && t.line === text
+        ? { rewritten: true }
+        : {}),
+      wording:
+        structured && t.line === text
+          ? 'generated'
+          : structured && t.action === 'decline' && text.startsWith('No swap.')
+            ? 'summary'
+            : 'standard',
     })
   }
   const snapshot = entries.map(({ m, p }, i) => {

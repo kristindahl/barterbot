@@ -5,6 +5,8 @@ import {
   economics,
   compromise,
   explainTurn,
+  turnContext,
+  writeDecline,
   addDialogue,
   voiceDraft,
   evaluateTrade,
@@ -66,7 +68,7 @@ function negotiationStep(i, last, slots, openingSlots, gap, swapAllowed, split) 
 }
 async function gatewayDecision({ messages, response_format }, oidc, meter) {
   const headers = { authorization: 'Bearer ' + oidc }
-  // The fourth call fits inside the same reservation only after metered usage.
+  // Any further turn or wording request must fit the original reservation.
   if (meter.cost + hold > 3 * hold) throw Error('Reservation exhausted')
   if (!(await prepaid(oidc))) throw Error('Balance')
   meter.cost += hold
@@ -321,11 +323,42 @@ export async function negotiate(work, oidc, meter = { cost: 0 }, infer = gateway
     if (original.action === t.action && original.fit === t.fit && basisSchema.enum.includes(t.basis)) {
       turns[i].basis = t.basis
       turns[i].source = 'structured'
-      const line = withDialogue && voiceDraft(t, me.voice)
-      if (typeof line === 'string' && line.length <= 155) turns[i].line = line.trim()
+      let line = withDialogue && voiceDraft(t, me.voice)
+      if (t.action === 'decline') {
+        const context = turnContext(seats, turns, i)
+        let requested = false
+        const write = async (request) => {
+          if (meter.cost + hold > 3 * hold) return null
+          // Recheck permission before a separate hosted writing request.
+          if (
+            (work.networks || work.little) &&
+            !(
+              await market('away', {
+                action: 'partnerTurn',
+                job: work.job,
+                ...(work.little ? { little: true } : {}),
+              })
+            ).allowed
+          )
+            return null
+          try {
+            requested = true
+            return await infer(request, oidc, meter)
+          } catch {
+            // A lost response keeps its full usage hold. Never repeat it.
+            return null
+          }
+        }
+        line = await writeDecline(context, line, write)
+        if (line && requested) turns[i].rewritten = true
+      }
+      if (typeof line === 'string' && line.trim() && line.length <= 155) turns[i].line = line.trim()
     }
     turns[i].reason = explainTurn(seats, turns, i)
-    if (turns[i].line !== turns[i].reason) delete turns[i].line
+    if (turns[i].line !== turns[i].reason) {
+      delete turns[i].line
+      delete turns[i].rewritten
+    }
     if (['recommend', 'decline'].includes(t.action)) return turns
   }
   throw Error('No decision')

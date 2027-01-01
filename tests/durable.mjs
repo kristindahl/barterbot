@@ -1156,7 +1156,9 @@ await negotiate({ ...trial, gap: 0, split: 15 }, null, undefined, async ({ messa
     { ...turn, action: 'counter', adjustment: 19 },
     { ...turn, action: 'decline', line: "Sorry, I can't make that trade." },
   ]
-  assert.equal(matching.explainTurn(seats, turns, 3), 'Even with $19 from you, I’d be $6 short. I’ll pass.')
+  assert.equal(matching.explainTurn(seats, turns, 3), 'No swap. The offer falls short by $6.')
+  turns[3].line = 'Thanks for moving on that. I’d still be $6 short, so I’ll pass.'
+  assert.equal(matching.explainTurn(seats, turns, 3), turns[3].line)
   for (const v of matching.voices) {
     const partial = matching.bargainingLine({
       ...ctx,
@@ -1220,5 +1222,96 @@ await negotiate({ ...trial, gap: 0, split: 15 }, null, undefined, async ({ messa
       get: 'Board books about trucks and trains',
     }),
     '',
+  )
+}
+
+// The writer is downstream of the move and receives only the public fact it needs.
+{
+  const ctx = {
+    move: 'decline',
+    fit: 'unrelated',
+    want: 'Wooden puzzles',
+    get: 'First words board books',
+    give: 'Coffee machine',
+    voice: 'Direct',
+    slot: morning,
+  }
+  const first = "I'm looking for wooden puzzles, so I’ll pass."
+  const decline = {
+    action: 'decline',
+    fit: 'unrelated',
+    basis: 'different_use',
+    slot: morning,
+    plain: 'No thanks.',
+  }
+  let used = 0
+  const rewrite = async ({ messages, response_format }) => {
+    used++
+    assert.equal(messages.length, 2)
+    assert.deepEqual(JSON.parse(messages[1].content), { need: ctx.want, offered: ctx.get })
+    assert.deepEqual(Object.keys(response_format.json_schema.schema.properties), ['reply', 'alternative'])
+    return {
+      action: 'recommend',
+      reply: 'Send me your address. I need wooden puzzles, so I’ll pass.',
+      alternative: first,
+    }
+  }
+  assert.equal(await matching.writeDecline(ctx, first, rewrite), first)
+  assert.equal(used, 0)
+  assert.equal(await matching.writeDecline(ctx, "I can't make this trade.", rewrite), first)
+  assert.equal(used, 1)
+  const gap = { ...ctx, fit: 'requested', shortfall: 6, pay: -19 }
+  assert.deepEqual(JSON.parse(matching.declineRequest(gap).messages[1].content), { gap: '$6' })
+  for (const line of [
+    'I’ll pass, your offer is $7 short.',
+    'I’ll pass. I can pay $6 short.',
+    'I’ll pass, you’re $6 short. Send $6.',
+    'I’ll pass, I am $6 short. My limit is $6.',
+    'I’ll pass, I need wooden puzzles.',
+    'I’ll pass, I’m $6 short. See you Saturday.',
+    'I accept, but your bid is $6 short. I’ll pass.',
+  ])
+    assert.equal(matching.checkedDialogue(line, gap), '', line)
+  const keep = { ...ctx, fit: 'requested', shortfall: 0 }
+  assert.equal(
+    matching.checkedDialogue('I’ll pass. I’d rather keep my coffee machine.', keep),
+    'I’ll pass. I’d rather keep my coffee machine.',
+  )
+  assert.equal(matching.checkedDialogue('I’ll pass. I’d rather keep my board books.', keep), '')
+  const owners = structuredClone(candidate.entries)
+  owners[0].p.want = ctx.want
+  owners[0].m.profile.agent.voice = 'Direct'
+  owners[1].p.title = ctx.get
+  const sample = packet({ entries: owners, slots: [morning] }, job)
+  const infer = async (req) =>
+    req.response_format.json_schema.schema.properties.action ? decline : rewrite(req)
+  const result = await negotiate(sample, null, { cost: 0 }, infer)
+  assert.equal(result.length, 1)
+  assert.equal(used, 2)
+  assert.equal(result[0].action, 'decline')
+  assert.equal(result[0].line, first)
+  const record = outcome(job, owners, result)
+  assert.equal(record.status, 'No match')
+  assert.equal(record.log[0].wording, 'generated')
+  assert.equal(record.log[0].text, first)
+  assert.equal(record.log[0].rewritten, true)
+  assert.equal(
+    matching.checkedDialogue('I need wooden puzzles, so I’ll pass this time.', ctx),
+    'I need wooden puzzles, so I’ll pass this time.',
+  )
+  assert.equal(matching.checkedDialogue('I need wooden puzzles. I can’t pass on this!', ctx), '')
+  result[0].line = 'I’ll pass. I need a boat.'
+  assert.equal(outcome(job, owners, result).log[0].wording, 'summary')
+  const spent = await negotiate(sample, null, { cost: 2100000 }, infer)
+  assert.equal(used, 2)
+  assert.equal(spent[0].line, undefined)
+  assert.equal(outcome(job, owners, spent).log[0].wording, 'summary')
+  const unavailable = await negotiate(sample, null, { cost: 0 }, async (req) => {
+    if (req.response_format.json_schema.schema.properties.action) return decline
+    throw Error('offline')
+  })
+  assert.deepEqual(unavailable, spent)
+  console.log(
+    'Verified AI-authored declines, signed cash gaps, no extra request on valid text, bounded optional writing and safe status on failure',
   )
 }
