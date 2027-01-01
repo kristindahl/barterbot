@@ -479,6 +479,7 @@ const fake = async ({ messages, response_format }) => {
   if (stage === 0) assert.deepEqual(d.myOptions.offer_cash, { net: 'even', cash: 'pay $30' })
   if (stage === 1) {
     assert.equal(d.myOptions.recommend, undefined)
+    assert.equal(d.cashAtPickup, undefined)
     assert.deepEqual(d.priorNet, { net: 'short $30', cash: 'none' })
     assert.deepEqual(d.myOptions.counter_cash, { net: 'even', cash: 'receive $30' })
   }
@@ -912,7 +913,11 @@ for (const [action, lastAmount] of [
     const i = input.turns.length
     const action = ['offer_cash', 'counter_split', 'counter_price', 'recommend'][i]
     assert(response_format.json_schema.schema.properties.action.enum.includes(action))
-    if (i === 2) assert.equal(input.myOptions.counter_price.cash, 'receive $30')
+    if (i === 2) {
+      assert.equal(input.myOptions.counter_price.cash, 'receive $30')
+      assert.match(messages[0].content, /counter_price/)
+      assert.doesNotMatch(messages[0].content, /Decide on their exact counteroffer/)
+    }
     if (i === 3) assert.deepEqual(input.priorNet, { net: 'ahead $10', cash: 'pay $30' })
     return { fit: 'requested', basis: 'value', action, slot: i ? afternoon : morning }
   }
@@ -949,3 +954,18 @@ for (const [action, lastAmount] of [
   })
   assert.equal(budget.length, 3)
 }
+
+// The owner receiving a partial contribution remains the recipient when the full gap is unavailable.
+await negotiate({ ...trial, gap: 0, split: 15 }, null, undefined, async ({ messages }) => {
+  const n = JSON.parse(messages[1].content).turns.length
+  if (n === 1) {
+    assert.match(messages[0].content, /receive cash.*counter_split/)
+    assert.doesNotMatch(messages[0].content, /You would pay cash/)
+  }
+  return {
+    fit: 'requested',
+    action: ['offer', 'counter_split', 'counter_price', 'recommend'][n],
+    slot: morning,
+    basis: 'value',
+  }
+})

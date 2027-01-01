@@ -25,7 +25,7 @@ globalThis.fetch = async (url, opts) => {
     const data = JSON.parse(JSON.parse(opts.body).messages[1].content)
     assert.doesNotMatch(opts.body, /memory|\bbelow\b|\bskip\b|\bless\b|awayCash|\bcap\b/)
     if (/Denim|Vinyl|Wooden shape sorter|Cotton basics/.test(data.I_get.title)) {
-      const action = data.turns.length ? 'recommend' : data.cashAtPickup ? 'offer_cash' : 'offer'
+      const action = data.turns.length ? 'recommend' : data.myOptions.offer_cash ? 'offer_cash' : 'offer'
       return Response.json({
         choices: [
           {
@@ -46,9 +46,9 @@ globalThis.fetch = async (url, opts) => {
       data.cashAtPickup,
       data.turns.length === 3
         ? 'I receive $10'
-        : data.turns.length === 1
-          ? 'I receive $40'
-          : split && data.turns.length === 2
+        : data.turns.length < 2
+          ? undefined
+          : split
             ? 'I add $20'
             : 'I add $40',
     )
