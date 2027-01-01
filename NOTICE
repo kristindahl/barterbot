@@ -1,0 +1,11 @@
+BarterBot and Little Again
+Copyright 2026 Kristin Dahl, for original contributions.
+
+This project includes browser runtime code adapted from Cognizant AI Lab's
+nsDeploy (https://github.com/cognizant-ai-lab/nsdeploy), licensed under
+Apache License 2.0. Modifications include partner discovery, consent,
+local actions, data-only execution, inference routing and usage limits.
+See public/runtime/LICENSE.txt and the notices in the modified files.
+
+Fonts, images, brand assets and geographic data have separate terms.
+See THIRD_PARTY.md and PHOTOS.md for details.

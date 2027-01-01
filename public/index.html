@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https:; object-src 'none'; base-uri 'none'; img-src 'self' data: https://project-ref.invalid"
+    />
+    <title>BarterBot — Local marketplace</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <button class="brand" data-do="home" aria-label="BarterBot home">
+          <svg width="39" height="39" viewBox="0 0 40 40" aria-hidden="true">
+            <rect width="40" height="40" rx="12" fill="#ffdc46" />
+            <path
+              d="M8 19Q9 9 20 9h9m-6-5 6 5-6 6m9 6q-1 10-12 10h-9m6 5-6-5 6-6"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="3.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            /></svg
+          >BarterBot
+        </button>
+        <nav></nav>
+        <div id="tools"></div>
+      </div>
+    </header>
+    <main class="wrap"><p>Loading marketplace…</p></main>
+    <footer class="wrap foot">
+      <button data-do="how">About BarterBot</button><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a
+      ><button data-do="support">Contact BarterBot</button><a href="credits.html">Credits</a>
+    </footer>
+    <dialog></dialog>
+    <div id="toast" role="status"></div>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

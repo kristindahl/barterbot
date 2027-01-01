@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; connect-src https://project-ref.invalid; img-src 'self' data: https://project-ref.invalid;base-uri 'none';object-src 'none';form-action 'none'"
+    />
+    <title>BarterBot · Private room</title>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="icon" href="data:," />
+  </head>
+  <body class="roombody">
+    <header>
+      <div class="wrap bar"><a class="brand" href="./">BarterBot</a><span id="role"></span></div>
+    </header>
+    <main class="wrap rooms">
+      <section><div id="terms"></div></section>
+      <section>
+        <div id="links"></div>
+        <h2 id="thread">Messages</h2>
+        <small>Only the accounts in this room can participate. The AI never sees the conversation history.</small>
+        <div id="conversation" aria-live="polite"></div>
+        <form id="send">
+          <label for="text">Your message</label
+          ><textarea
+            id="text"
+            placeholder="Ask a question or suggest a time and place…"
+            maxlength="800"
+            required
+          ></textarea
+          ><button class="primary" disabled>Send message</button>
+        </form>
+      </section>
+    </main>
+    <dialog></dialog>
+    <div role="alert" id="toast"></div>
+    <script type="module" src="room.js"></script>
+  </body>
+</html>

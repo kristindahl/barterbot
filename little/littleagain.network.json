@@ -1,0 +1,74 @@
+{
+  "metadata": {
+    "name": "littleagain",
+    "description": "Find children’s clothing, toys, gear and books for a direct local swap. Compare pickup times and optional cash differences for both families to review.",
+    "front_man": "keeper"
+  },
+  "llm_config": {
+    "model_name": "openai/gpt-4.1-nano"
+  },
+  "tools": [
+    {
+      "name": "keeper",
+      "function": {
+        "description": "Find children’s clothing, toys, gear and books for a direct local swap. Compare pickup times and optional cash differences for both families to review.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "request": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "request"
+          ]
+        }
+      },
+      "instructions": "Ask scout to check a children’s listing. Compare the requested item, condition, size, trade value and pickup time. Only consider the exact value gap when both owners opt in. Recommend a swap, counter once or decline. Never approve, reserve or pay.",
+      "tools": [
+        "scout"
+      ]
+    },
+    {
+      "name": "scout",
+      "function": {
+        "description": "Collect published offers.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "request": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "request"
+          ]
+        }
+      },
+      "instructions": "Read public children’s inventory. Ask the linked BarterBot network to evaluate exact terms when explicitly requested. Do not forward a review back to its caller.",
+      "tools": [
+        "neighbor",
+        "barterbot"
+      ]
+    }
+  ],
+  "link_slots": {
+    "barterbot": {},
+    "neighbor": {}
+  },
+  "exchange": {
+    "protocol": "family-swap/1",
+    "category": "Baby & kids",
+    "catalog": "/api/family",
+    "directOnly": true,
+    "rounds": 2,
+    "approval": "both",
+    "hosted": {
+      "protocol": "family-review/1",
+      "review": "/api/family",
+      "maxTurns": 3,
+      "effect": "read",
+      "consent": "both"
+    }
+  }
+}

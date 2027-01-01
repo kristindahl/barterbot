@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "networks": {
+    "littleagain": {
+      "barterbot": "https://barterbot-market.vercel.app/barterbot",
+      "neighbor": "./members/neighbor"
+    }
+  }
+}

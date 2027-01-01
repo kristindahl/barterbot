@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "networks": {
+    "barterbot": {
+      "mia": "./members/mia",
+      "eli": "./members/eli",
+      "alex": "./members/alex",
+      "luna": "./members/luna",
+      "finn": "./members/finn",
+      "zoe": "./members/zoe",
+      "theo": "./members/theo",
+      "noah": "./members/noah",
+      "littleagain": "https://little-again-swap.vercel.app/littleagain"
+    }
+  }
+}

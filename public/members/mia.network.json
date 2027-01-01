@@ -1,0 +1,139 @@
+{
+  "metadata": {
+    "name": "mia",
+    "description": "Mia Rivera • Carbon road bike · 54 cm, Outdoor portrait session, Powder blue accent chair, Black & white headshots, Wooden shape sorter",
+    "front_man": "mia"
+  },
+  "llm_config": {
+    "model_name": "openai/gpt-4.1-nano"
+  },
+  "tools": [
+    {
+      "name": "mia",
+      "function": {
+        "description": "Mia Rivera • Carbon road bike · 54 cm, Outdoor portrait session, Powder blue accent chair, Black & white headshots, Wooden shape sorter",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "request": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "request"
+          ]
+        }
+      },
+      "instructions": "Represent Mia Rivera. Return public inventory when asked. Evaluate each barter by the owner’s wishlist, value, and availability. Counter with a feasible time or decline a bad exchange. Never bind the human. Public inventory: {\"owner\": 1, \"name\": \"Mia Rivera\", \"items\": [{\"id\": \"m10\", \"rank\": 3, \"owner\": 1, \"name\": \"Mia Rivera\", \"area\": \"Ballard\", \"title\": \"Carbon road bike \\u00b7 54 cm\", \"cat\": \"Outdoors\", \"value\": 420, \"want\": \"Desk\", \"desc\": \"Lightweight 11-speed road bike with fresh bar tape. Some paint chips near the crank. Come take it for a spin before we trade.\", \"photos\": [10], \"method\": \"Local pickup\", \"condition\": \"Good\"}, {\"id\": \"m40\", \"rank\": 7, \"owner\": 1, \"name\": \"Mia Rivera\", \"area\": \"Ballard\", \"title\": \"Outdoor portrait session\", \"cat\": \"Services\", \"value\": 200, \"want\": \"Design\", \"desc\": \"A relaxed 45-minute session at a Seattle park. Pick your ten favorite shots for editing. Portrait photography is my specialty.\", \"photos\": [40, 42, 41], \"method\": \"In person\", \"condition\": \"\", \"experience\": 4, \"turnaround\": \"Within 7 days\", \"specialty\": \"Outdoor portrait session\"}, {\"id\": \"m3\", \"rank\": 16, \"owner\": 1, \"name\": \"Mia Rivera\", \"area\": \"Ballard\", \"title\": \"Powder blue accent chair\", \"cat\": \"Furniture\", \"value\": 155, \"want\": \"Home\", \"desc\": \"Lightly used in a guest room. The seat is firm and the wood frame is sturdy. Pickup on the ground floor.\", \"photos\": [3], \"method\": \"Local pickup\", \"condition\": \"Excellent\"}, {\"id\": \"m42\", \"rank\": 24, \"owner\": 1, \"name\": \"Mia Rivera\", \"area\": \"Ballard\", \"title\": \"Black & white headshots\", \"cat\": \"Services\", \"value\": 140, \"want\": \"Open to offers\", \"desc\": \"A 30-minute studio shoot with five retouched files. Choose a dark or light backdrop. Ideal for a new work profile.\", \"photos\": [42, 41, 40], \"method\": \"In person\", \"condition\": \"\", \"experience\": 4, \"turnaround\": \"Within 7 days\", \"specialty\": \"Black & white headshots\"}, {\"id\": \"m102\", \"rank\": 12, \"owner\": 1, \"name\": \"Mia Rivera\", \"area\": \"Ballard\", \"title\": \"Wooden shape sorter\", \"cat\": \"Baby & kids\", \"kind\": \"Toys\", \"size\": \"3+ years\", \"desc\": \"Wooden sorting box with colorful shapes. All pieces included, minor paint wear on the corners.\", \"photos\": [102], \"value\": 22, \"want\": \"Open to offers\", \"method\": \"Local pickup\", \"condition\": \"Good\"}], \"windows\": [\"Saturday morning\", \"Sunday afternoon\", \"Weekday evening\"]}",
+      "tools": []
+    }
+  ],
+  "market": {
+    "owner": 1,
+    "name": "Mia Rivera",
+    "items": [
+      {
+        "id": "m10",
+        "rank": 3,
+        "owner": 1,
+        "name": "Mia Rivera",
+        "area": "Ballard",
+        "title": "Carbon road bike · 54 cm",
+        "cat": "Outdoors",
+        "value": 420,
+        "want": "Desk",
+        "desc": "Lightweight 11-speed road bike with fresh bar tape. Some paint chips near the crank. Come take it for a spin before we trade.",
+        "photos": [
+          10
+        ],
+        "method": "Local pickup",
+        "condition": "Good"
+      },
+      {
+        "id": "m40",
+        "rank": 7,
+        "owner": 1,
+        "name": "Mia Rivera",
+        "area": "Ballard",
+        "title": "Outdoor portrait session",
+        "cat": "Services",
+        "value": 200,
+        "want": "Design",
+        "desc": "A relaxed 45-minute session at a Seattle park. Pick your ten favorite shots for editing. Portrait photography is my specialty.",
+        "photos": [
+          40,
+          42,
+          41
+        ],
+        "method": "In person",
+        "condition": "",
+        "experience": 4,
+        "turnaround": "Within 7 days",
+        "specialty": "Outdoor portrait session"
+      },
+      {
+        "id": "m3",
+        "rank": 16,
+        "owner": 1,
+        "name": "Mia Rivera",
+        "area": "Ballard",
+        "title": "Powder blue accent chair",
+        "cat": "Furniture",
+        "value": 155,
+        "want": "Home",
+        "desc": "Lightly used in a guest room. The seat is firm and the wood frame is sturdy. Pickup on the ground floor.",
+        "photos": [
+          3
+        ],
+        "method": "Local pickup",
+        "condition": "Excellent"
+      },
+      {
+        "id": "m42",
+        "rank": 24,
+        "owner": 1,
+        "name": "Mia Rivera",
+        "area": "Ballard",
+        "title": "Black & white headshots",
+        "cat": "Services",
+        "value": 140,
+        "want": "Open to offers",
+        "desc": "A 30-minute studio shoot with five retouched files. Choose a dark or light backdrop. Ideal for a new work profile.",
+        "photos": [
+          42,
+          41,
+          40
+        ],
+        "method": "In person",
+        "condition": "",
+        "experience": 4,
+        "turnaround": "Within 7 days",
+        "specialty": "Black & white headshots"
+      },
+      {
+        "id": "m102",
+        "rank": 12,
+        "owner": 1,
+        "name": "Mia Rivera",
+        "area": "Ballard",
+        "title": "Wooden shape sorter",
+        "cat": "Baby & kids",
+        "kind": "Toys",
+        "size": "3+ years",
+        "desc": "Wooden sorting box with colorful shapes. All pieces included, minor paint wear on the corners.",
+        "photos": [
+          102
+        ],
+        "value": 22,
+        "want": "Open to offers",
+        "method": "Local pickup",
+        "condition": "Good"
+      }
+    ],
+    "windows": [
+      "Saturday morning",
+      "Sunday afternoon",
+      "Weekday evening"
+    ]
+  }
+}

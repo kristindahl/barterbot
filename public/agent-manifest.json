@@ -1,0 +1,25 @@
+{
+  "brand": "BarterBot",
+  "networks": [
+    {
+      "name": "barterbot",
+      "front_man": "broker",
+      "description": "Discover local goods and skills, compare direct and three-way trades, and negotiate a handoff for human review.",
+      "hocon": "./barterbot.network.json"
+    }
+  ],
+  "llm_router": {
+    "base_url": "/api/inference",
+    "model": "openai/gpt-4.1-nano",
+    "mock": false
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "open",
+    "deny_origins": []
+  },
+  "deployment": {
+    "mode": "served",
+    "browser_mock": false
+  }
+}

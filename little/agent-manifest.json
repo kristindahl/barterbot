@@ -1,0 +1,25 @@
+{
+  "brand": "Little Again",
+  "networks": [
+    {
+      "name": "littleagain",
+      "description": "Find children’s clothing, toys, gear and books for a direct local swap. Compare pickup times and optional cash differences for both families to review.",
+      "front_man": "keeper",
+      "hocon": "./littleagain.network.json"
+    }
+  ],
+  "llm_router": {
+    "base_url": "/api/inference",
+    "model": "openai/gpt-4.1-nano",
+    "mock": false
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "open",
+    "deny_origins": []
+  },
+  "deployment": {
+    "mode": "served",
+    "browser_mock": false
+  }
+}

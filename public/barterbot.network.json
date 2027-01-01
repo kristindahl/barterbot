@@ -1,0 +1,88 @@
+{
+  "metadata": {
+    "name": "barterbot",
+    "description": "Discover local goods and skills, compare direct and three-way trades, and negotiate a handoff for human review.",
+    "front_man": "broker"
+  },
+  "llm_config": {
+    "model_name": "openai/gpt-4.1-nano"
+  },
+  "tools": [
+    {
+      "name": "broker",
+      "function": {
+        "description": "Discover local goods and skills, compare direct and three-way trades, and negotiate a handoff for human review.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "request": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "request"
+          ]
+        }
+      },
+      "instructions": "Apply the owner’s saved style and private constraints locally. Ask scout for public offers. Compare direct and three-way routes that meet the requests. Only include a fixed cash difference for eligible direct swaps with mutual opt-in. Ask each participant agent to evaluate the same terms and reconcile counteroffers. Summarize the fit and handoff for human review. Never send, approve, pay or reserve on behalf of a person.",
+      "tools": [
+        "scout"
+      ]
+    },
+    {
+      "name": "scout",
+      "function": {
+        "description": "Collect published offers.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "request": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "request"
+          ]
+        }
+      },
+      "instructions": "Discover inventory from linked members. Ask each selected member for a fresh decision on exactly the same proposed terms each round.",
+      "tools": [
+        "mia",
+        "eli",
+        "alex",
+        "luna",
+        "finn",
+        "zoe",
+        "theo",
+        "noah",
+        "littleagain"
+      ]
+    }
+  ],
+  "link_slots": {
+    "mia": {},
+    "eli": {},
+    "alex": {},
+    "luna": {},
+    "finn": {},
+    "zoe": {},
+    "theo": {},
+    "noah": {},
+    "littleagain": {}
+  },
+  "exchange": {
+    "protocol": "family-swap/1",
+    "category": "Baby & kids",
+    "catalog": "/api/family",
+    "directOnly": true,
+    "rounds": 2,
+    "approval": "both",
+    "hosted": {
+      "protocol": "family-review/1",
+      "review": "/api/family",
+      "maxTurns": 3,
+      "effect": "read",
+      "consent": "both"
+    }
+  }
+}

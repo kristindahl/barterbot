@@ -1,0 +1,31 @@
+{
+  "metadata": {
+    "name": "neighbor",
+    "front_man": "neighbor",
+    "description": "Evaluate a Little Again listing for its owner."
+  },
+  "llm_config": {
+    "model_name": "openai/gpt-4.1-nano"
+  },
+  "tools": [
+    {
+      "name": "neighbor",
+      "function": {
+        "description": "Collect published offers.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "request": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "request"
+          ]
+        }
+      },
+      "instructions": "Represent a local family. Check the offered item against the request, value and pickup time. Recommend a compatible trade, counter or walk away. Only an owner can accept.",
+      "tools": []
+    }
+  ]
+}

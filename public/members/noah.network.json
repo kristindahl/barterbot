@@ -1,0 +1,118 @@
+{
+  "metadata": {
+    "name": "noah",
+    "description": "Noah Patel • Two-person camping tent, Guided day hike for two, Weekend campsite planning, Lightweight sun shelter",
+    "front_man": "noah"
+  },
+  "llm_config": {
+    "model_name": "openai/gpt-4.1-nano"
+  },
+  "tools": [
+    {
+      "name": "noah",
+      "function": {
+        "description": "Noah Patel • Two-person camping tent, Guided day hike for two, Weekend campsite planning, Lightweight sun shelter",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "request": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "request"
+          ]
+        }
+      },
+      "instructions": "Represent Noah Patel. Return public inventory when asked. Evaluate each barter by the owner’s wishlist, value, and availability. Counter with a feasible time or decline a bad exchange. Never bind the human. Public inventory: {\"owner\": 8, \"name\": \"Noah Patel\", \"items\": [{\"id\": \"m49\", \"rank\": 8, \"owner\": 8, \"name\": \"Noah Patel\", \"area\": \"Beacon Hill\", \"title\": \"Two-person camping tent\", \"cat\": \"Outdoors\", \"value\": 135, \"want\": \"Electronics\", \"desc\": \"Packed weight just under five pounds. Includes poles, fly, stakes and a groundsheet. One small patch in the stuff sack.\", \"photos\": [49], \"method\": \"Local pickup\", \"condition\": \"Good\"}, {\"id\": \"m34\", \"rank\": 15, \"owner\": 8, \"name\": \"Noah Patel\", \"area\": \"Beacon Hill\", \"title\": \"Guided day hike for two\", \"cat\": \"Services\", \"value\": 130, \"want\": \"Outdoors\", \"desc\": \"A half-day beginner trail outing near Seattle. I\\u2019ll plan the route and bring trail maps. You bring your own boots, water and snacks.\", \"photos\": [34], \"method\": \"In person\", \"condition\": \"\", \"experience\": 11, \"turnaround\": \"Within 7 days\", \"specialty\": \"Guided day hike for two\"}, {\"id\": \"m51\", \"rank\": 23, \"owner\": 8, \"name\": \"Noah Patel\", \"area\": \"Beacon Hill\", \"title\": \"Weekend campsite planning\", \"cat\": \"Services\", \"value\": 95, \"want\": \"Open to offers\", \"desc\": \"A custom two-night Pacific Northwest itinerary. Includes campsite suggestions, driving times, a packing list and a backup plan.\", \"photos\": [51, 35, 36], \"method\": \"Remote\", \"condition\": \"\", \"experience\": 11, \"turnaround\": \"Within 7 days\", \"specialty\": \"Weekend campsite planning\"}, {\"id\": \"m50\", \"rank\": 29, \"owner\": 8, \"name\": \"Noah Patel\", \"area\": \"Beacon Hill\", \"title\": \"Lightweight sun shelter\", \"cat\": \"Outdoors\", \"value\": 170, \"want\": \"Open to offers\", \"desc\": \"A packable canopy for summer trips. Comes with center poles, sand anchors and a carry bag. Used on three outings.\", \"photos\": [50], \"method\": \"Local pickup\", \"condition\": \"Excellent\"}], \"windows\": [\"Saturday morning\", \"Sunday afternoon\", \"Weekday evening\"]}",
+      "tools": []
+    }
+  ],
+  "market": {
+    "owner": 8,
+    "name": "Noah Patel",
+    "items": [
+      {
+        "id": "m49",
+        "rank": 8,
+        "owner": 8,
+        "name": "Noah Patel",
+        "area": "Beacon Hill",
+        "title": "Two-person camping tent",
+        "cat": "Outdoors",
+        "value": 135,
+        "want": "Electronics",
+        "desc": "Packed weight just under five pounds. Includes poles, fly, stakes and a groundsheet. One small patch in the stuff sack.",
+        "photos": [
+          49
+        ],
+        "method": "Local pickup",
+        "condition": "Good"
+      },
+      {
+        "id": "m34",
+        "rank": 15,
+        "owner": 8,
+        "name": "Noah Patel",
+        "area": "Beacon Hill",
+        "title": "Guided day hike for two",
+        "cat": "Services",
+        "value": 130,
+        "want": "Outdoors",
+        "desc": "A half-day beginner trail outing near Seattle. I’ll plan the route and bring trail maps. You bring your own boots, water and snacks.",
+        "photos": [
+          34
+        ],
+        "method": "In person",
+        "condition": "",
+        "experience": 11,
+        "turnaround": "Within 7 days",
+        "specialty": "Guided day hike for two"
+      },
+      {
+        "id": "m51",
+        "rank": 23,
+        "owner": 8,
+        "name": "Noah Patel",
+        "area": "Beacon Hill",
+        "title": "Weekend campsite planning",
+        "cat": "Services",
+        "value": 95,
+        "want": "Open to offers",
+        "desc": "A custom two-night Pacific Northwest itinerary. Includes campsite suggestions, driving times, a packing list and a backup plan.",
+        "photos": [
+          51,
+          35,
+          36
+        ],
+        "method": "Remote",
+        "condition": "",
+        "experience": 11,
+        "turnaround": "Within 7 days",
+        "specialty": "Weekend campsite planning"
+      },
+      {
+        "id": "m50",
+        "rank": 29,
+        "owner": 8,
+        "name": "Noah Patel",
+        "area": "Beacon Hill",
+        "title": "Lightweight sun shelter",
+        "cat": "Outdoors",
+        "value": 170,
+        "want": "Open to offers",
+        "desc": "A packable canopy for summer trips. Comes with center poles, sand anchors and a carry bag. Used on three outings.",
+        "photos": [
+          50
+        ],
+        "method": "Local pickup",
+        "condition": "Excellent"
+      }
+    ],
+    "windows": [
+      "Saturday morning",
+      "Sunday afternoon",
+      "Weekday evening"
+    ]
+  }
+}

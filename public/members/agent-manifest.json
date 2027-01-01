@@ -1,0 +1,67 @@
+{
+  "brand": "BarterBot",
+  "networks": [
+    {
+      "name": "mia",
+      "front_man": "mia",
+      "description": "Mia Rivera • Carbon road bike · 54 cm, Outdoor portrait session, Powder blue accent chair, Black & white headshots, Wooden shape sorter",
+      "hocon": "./mia.network.json"
+    },
+    {
+      "name": "eli",
+      "front_man": "eli",
+      "description": "Eli Park • Ivory linen armchair, Belt-drive turntable, 35 mm rangefinder camera, Cream over-ear headphones, Cotton baby clothing bundle",
+      "hocon": "./eli.network.json"
+    },
+    {
+      "name": "alex",
+      "front_man": "alex",
+      "description": "Alex Morgan • Countertop espresso machine, Acoustic guitar lessons, Red running shoes · US 10, Vinyl listening workshop",
+      "hocon": "./alex.network.json"
+    },
+    {
+      "name": "luna",
+      "front_man": "luna",
+      "description": "Luna Kim • Vintage 35mm film camera, Vintage denim jacket · M, Skateboarding basics, Dark denim work jacket, Three-tier nursery cart",
+      "hocon": "./luna.network.json"
+    },
+    {
+      "name": "finn",
+      "front_man": "finn",
+      "description": "Finn Davis • Mature Monstera deliciosa, Handmade stoneware mugs, Monstera cutting, Minimalist wood side table",
+      "hocon": "./finn.network.json"
+    },
+    {
+      "name": "zoe",
+      "front_man": "zoe",
+      "description": "Zoe Martin • Wireless headphones, Electric guitar, 13-inch laptop",
+      "hocon": "./zoe.network.json"
+    },
+    {
+      "name": "theo",
+      "front_man": "theo",
+      "description": "Theo Brooks • Reclaimed oak coffee table, Custom brand color palette, Vinyl starter collection",
+      "hocon": "./theo.network.json"
+    },
+    {
+      "name": "noah",
+      "front_man": "noah",
+      "description": "Noah Patel • Two-person camping tent, Guided day hike for two, Weekend campsite planning, Lightweight sun shelter",
+      "hocon": "./noah.network.json"
+    }
+  ],
+  "llm_router": {
+    "base_url": "/api/inference",
+    "model": "openai/gpt-4.1-nano",
+    "mock": false
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "open",
+    "deny_origins": []
+  },
+  "deployment": {
+    "mode": "served",
+    "browser_mock": false
+  }
+}

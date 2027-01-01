@@ -1,0 +1,25 @@
+{
+  "brand": "Little Again",
+  "networks": [
+    {
+      "name": "neighbor",
+      "front_man": "neighbor",
+      "description": "Evaluate a Little Again listing for its owner.",
+      "hocon": "./neighbor.network.json"
+    }
+  ],
+  "llm_router": {
+    "base_url": "/api/inference",
+    "model": "openai/gpt-4.1-nano",
+    "mock": false
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "open",
+    "deny_origins": []
+  },
+  "deployment": {
+    "mode": "served",
+    "browser_mock": false
+  }
+}

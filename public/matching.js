@@ -1,0 +1,995 @@
+import { areas } from './areas.js'
+export const places = {
+  ...areas,
+  'Seattle, WA': [47.608, -122.335],
+  Ballard: [47.668, -122.384],
+  Fremont: [47.65, -122.35],
+  'Capitol Hill': [47.622, -122.317],
+  Wallingford: [47.662, -122.334],
+  'Queen Anne': [47.636, -122.357],
+  'Green Lake': [47.68, -122.326],
+  'West Seattle': [47.561, -122.387],
+  'Beacon Hill': [47.579, -122.311],
+  Bellevue: [47.61, -122.202],
+  Tacoma: [47.253, -122.444],
+}
+export const categories = [
+  'Furniture',
+  'Electronics',
+  'Home',
+  'Clothing',
+  'Outdoors',
+  'Music',
+  'Baby & kids',
+  'Services',
+  'Lessons',
+]
+export const service = (p) => ['Services', 'Lessons'].includes(p.cat)
+export function miles(a, b) {
+  const [lat, lon] = Array.isArray(a) ? a : places[a],
+    [y, x] = places[b]
+  const rad = Math.PI / 180
+  return (
+    7918 *
+    Math.asin(
+      Math.sqrt(
+        Math.sin(((lat - y) * rad) / 2) ** 2 +
+          Math.cos(lat * rad) * Math.cos(y * rad) * Math.sin(((lon - x) * rad) / 2) ** 2,
+      ),
+    )
+  )
+}
+// Hard permission and geography checks only. Trading decisions belong to the models.
+export const windows = ['Saturday morning', 'Sunday afternoon', 'Weekday evening']
+// Personality affects how a proposal is expressed. It never grants a new permission.
+export const voices = ['Friendly', 'Direct', 'Collaborative']
+export function voiceGuide(voice) {
+  if (voice === 'Direct')
+    return 'Direct voice. One plain sentence, 5–10 words. Lead with the item, change or decision. No hello, thanks, hedging or small talk.'
+  if (voice === 'Collaborative')
+    return 'Collaborative voice. Acknowledge what works for both sides. Use we or us to suggest one concrete way to make the swap work. Never assume agreement.'
+  return 'Friendly voice. Sound like a neighbor texting. Open warmly, then show personal interest in the item. On replies thank them and say what works or why you’ll pass.'
+}
+// Match distinctive words in the same category. Avoid blocking a whole department
+// because two listings both say "baby", "bundle" or "good condition".
+const terms = (title) => [
+  ...new Set(
+    (
+      String(title)
+        .toLowerCase()
+        .match(/[\p{L}]{3,}/gu) || []
+    )
+      .filter(
+        (w) =>
+          ![
+            'and',
+            'for',
+            'with',
+            'the',
+            'set',
+            'bundle',
+            'baby',
+            'kids',
+            'new',
+            'good',
+            'condition',
+            'months',
+            'years',
+            'used',
+            'pair',
+            'size',
+            'pack',
+            'small',
+            'large',
+            'medium',
+            'like',
+            'from',
+            'assorted',
+          ].includes(w),
+      )
+      .map((w) => (w.length > 4 ? w.replace(/ies$/, 'y').replace(/s$/, '') : w)),
+  ),
+]
+export function similarItem(a, b) {
+  if (!a?.cat || a.cat !== b?.cat) return false
+  const words = terms(a.title),
+    target = terms(b.title)
+  const shared = words.filter((w) => target.includes(w)).length
+  return shared > 0 && shared >= Math.ceil(words.length * 0.66) && shared >= Math.ceil(target.length * 0.5)
+}
+export function preferenceFor(agent, item) {
+  return agent?.memory?.patterns?.find((rule) => similarItem(rule, item))
+}
+// Learned preferences are private. Apply them before exposing choices to a model.
+export function skipSuggestion(agent, item) {
+  return !!agent?.memory?.skip?.some((x) => x.id === item.id) || preferenceFor(agent, item)?.prefer === false
+}
+export function feedbackPenalty(agent, item) {
+  return (agent?.memory?.less?.includes(item.cat) ? 3 : 0) - (preferenceFor(agent, item)?.prefer ? 2 : 0)
+}
+export function suggestedAdjustment(me, other, agent, peer) {
+  const delta = adjustment(me, other, agent)
+  const below = (delta > 0 ? agent : peer)?.memory?.below
+  return below && Math.abs(delta) >= below ? 0 : delta
+}
+export function eligible(me, roster, target, prefs) {
+  const local = roster.filter(
+    (p) =>
+      p.mode !== 'Cash only' &&
+      !p.hidden &&
+      !prefs.closed.includes(p.id) &&
+      (p.method === 'Remote' || miles(prefs.center || me.area, p.area) <= prefs.radius),
+  )
+  const incoming = local.filter(
+    (p) =>
+      (target ? p.id === target : !skipSuggestion(prefs.agent, p)) &&
+      p.value - Math.min(0, suggestedAdjustment(me, p, prefs.agent)) >= me.floor &&
+      (prefs.services || !service(p)),
+  )
+  return { local, incoming: rankOffers(me, incoming, prefs) }
+}
+export function brief({ id, title, cat, value, condition, method, kind, size, specialty }) {
+  return { id, title, cat, value, condition, method, kind, size, specialty }
+}
+
+export const styles = ['Balanced', 'Firm', 'Flexible']
+export const defaultsForAgent = () => ({
+  name: 'Pip',
+  style: 'Balanced',
+  wishlist: [],
+  watch: false,
+  cash: false,
+  cap: 0,
+})
+// Positive means the initiating owner pays at pickup. Only the value gap can be proposed.
+export function adjustment(me, other, agent) {
+  if (
+    !agent?.cash ||
+    !other.allowCash ||
+    [me, other].some((p) => service(p) || p.method === 'Remote' || p.mode === 'Cash only')
+  )
+    return 0
+  const delta = other.value - me.value
+  return Math.abs(delta) <= agent.cap ? delta : 0
+}
+export function watchTerm(p, terms = []) {
+  const words = [p.title, p.cat, p.kind, p.specialty].filter(Boolean).join(' ').toLowerCase()
+  return terms.find((term) => words.includes(term.toLowerCase()))
+}
+export function affinity(want, item) {
+  if (!want || want === 'Open to offers') return 0
+  const normalize = (s) =>
+    s
+      .toLowerCase()
+      .replace(/bicycle/g, 'bike')
+      .replace(/photograph(y|er)/g, 'photo')
+  const words =
+    normalize(want)
+      .match(/[\p{L}\p{N}]+/gu)
+      ?.filter((w) => w.length > 2 && !['the', 'and', 'for', 'with', 'any'].includes(w)) || []
+  // Preserve simple plurals, but never treat "turntable" as a match for "table".
+  const variants = (w) => {
+    if (w.length > 3 && w.endsWith('ies')) return [w, w.slice(0, -3) + 'y']
+    if (w.length > 3 && w.endsWith('s') && !/(ss|us|is)$/.test(w)) return [w, w.slice(0, -1)]
+    return [w]
+  }
+  const labels = normalize([item.title, item.kind, item.cat, item.specialty, item.brand].join(' '))
+  const tokens = new Set((labels.match(/[\p{L}\p{N}]+/gu) || []).flatMap(variants))
+  return words.length ? words.filter((w) => variants(w).some((v) => tokens.has(v))).length / words.length : 0
+}
+// Local ordering only. No discount for newcomers, no override of eligibility.
+export function ratingBoost(agent, reputation, role = 'trader') {
+  const track = reputation?.roles?.[role]
+  return agent?.preferRated && track?.count >= 3 && track.average >= 4.5 ? 0.12 : 0
+}
+// A shortlist for the model, not an acceptance decision. Never forward the wishlist.
+export function rankOffers(me, listings, prefs) {
+  const agent = prefs.agent || defaultsForAgent()
+  const center = prefs.center || me.area
+  const fit = (p) => 1 - Math.abs(me.value - p.value) / Math.max(p.value, me.value, 1)
+  const score = (p) => {
+    const distance = p.method === 'Remote' ? 0 : miles(center, p.area)
+    return (
+      ratingBoost(agent, p.reputation) -
+      feedbackPenalty(agent, p) +
+      (prefs.wishes.includes(p.id) ? 5 : 0) +
+      4 * affinity(me.want, p) +
+      (watchTerm(p, agent.wishlist) ? 3 : 0) +
+      fit(p) * (agent.style === 'Firm' ? 2 : agent.style === 'Flexible' ? 0.35 : 1) +
+      (prefs.priority === 'Closest'
+        ? 1 - distance / prefs.radius
+        : prefs.priority === 'Highest value'
+          ? p.value / (p.value + me.value)
+          : fit(p))
+    )
+  }
+  return listings
+    .map((p) => ({ p, score: score(p) }))
+    .sort((a, b) => b.score - a.score)
+    .map(({ p }) => p)
+}
+
+// Independent meaning check for a proposed substitute when no request word matches.
+// An unavailable verifier cannot turn an unsupported recommendation into a deal.
+// Compare explicit constraints before trusting keyword overlap or a semantic score.
+// Only codes derived here enter the model prompt. Keep descriptions on the site.
+const normalize = (text) =>
+  String(text || '')
+    .toLowerCase()
+    .replace(/[–—−]/g, '-')
+    .replace(/[″“”]/g, '"')
+    .replace(/[’′]/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim()
+const unique = (values) => [...new Set(values)]
+const states = { yes: 'verified', no: 'conflict', unknown: 'unconfirmed' }
+const conditionScale = ['poor', 'fair', 'good', 'excellent', 'like new', 'new']
+function conditionOf(text) {
+  const hit = text.match(/\b(like[- ]new|brand[- ]new|new|excellent|good|fair|poor)\b/)
+  return hit && conditionScale.indexOf(hit[1].replace('like-new', 'like new').replace(/^brand[- ]/, ''))
+}
+function sizes(text) {
+  const labels = { 'extra small': 'xs', small: 's', medium: 'm', large: 'l', 'extra large': 'xl' }
+  const values = Array.from(text.matchAll(/\b(?:\d{1,2}t|xxs|xs|xl|xxl|xxxl)\b/g), (m) => m[0])
+  for (const m of text.matchAll(
+    /\bsize\s*[:=]?\s*(extra (?:small|large)|small|medium|large|[sml]|\d{1,2}(?:\.\d)?)\b(?!\s*(?:-|months?|years?|inches|cm)\b)/g,
+  ))
+    values.push(labels[m[1]] || m[1])
+  for (const m of text.matchAll(/\b(\d{1,2})t?\s*(?:-|to)\s*(\d{1,2})t\b/g)) {
+    for (let i = +m[1]; i <= +m[2]; i++) values.push(i + 't')
+  }
+  const alpha = text.match(
+    /\b(?:shirt|jacket|coat|hoodie|sweater|dress|pants|jeans|shoes|sneakers|boots)\s+(s|m|l|small|medium|large)\b/,
+  )
+  if (alpha) values.push(labels[alpha[1]] || alpha[1])
+  for (const m of text.matchAll(/\bsize\s+(\d{1,2})\s*-\s*(\d{1,2})\b(?!\s*(?:months?|years?|inches|cm)\b)/g))
+    for (let i = +m[1]; i <= +m[2]; i++) values.push(String(i))
+  return unique(values)
+}
+function interval(text) {
+  const m =
+    text.match(
+      /\b(?:ages?\s*[:=]?\s*)?(\d{1,3})\s*(?:(?:-|to|through)\s*(\d{1,3}))?\s*(\+)?\s*[- ]?(months?|mos?|mths?|years?|yrs?|yo|y)\b\s*(\+|and up|or older)?/,
+    ) || text.match(/\bages?\s*[:=]?\s*(\d{1,2})\s*(?:(?:-|to|through)\s*(\d{1,2}))?\s*(\+)?(?![\d.])/)
+  if (!m) return null
+  const unit = m[4]?.startsWith('m') ? 1 : 12
+  return [+m[1] * unit, m[3] || m[5] ? Infinity : +(m[2] || m[1]) * unit]
+}
+const units = { mm: 1, cm: 10, m: 1000, in: 25.4, ft: 304.8 }
+function dimensions(text) {
+  const normalized = text
+    .replace(/(\d)\s*(?:"|″)/g, '$1 in ')
+    .replace(/(\d)\s*'/g, '$1 ft ')
+    .replace(/(\d)(inches|inch|centimeters?|meters?)\b/g, '$1 $2')
+    .replace(/\b(inches|inch)\b/g, 'in')
+    .replace(/\b(feet|foot)\b/g, 'ft')
+    .replace(/\bcentimeters?\b/g, 'cm')
+    .replace(/\bmeters?\b/g, 'm')
+    .replace(/(\d)-(in|ft|cm|mm)\b/g, '$1 $2')
+  const result = []
+  const axis = (s) =>
+    /^(?:wide|width|w)$/.test(s)
+      ? 'width'
+      : /^(?:high|height|tall|h)$/.test(s)
+        ? 'height'
+        : /^(?:long|length|l)$/.test(s)
+          ? 'length'
+          : /^(?:deep|depth|d)$/.test(s)
+            ? 'depth'
+            : ''
+  for (const m of normalized.matchAll(
+    /(\d+(?:\.\d+)?)\s*(mm|cm|in|ft|m)\b(?:\s*(wide|width|w|high|height|tall|h|long|length|l|deep|depth|d)\b)?/g,
+  )) {
+    const before = normalized.slice(0, m.index).trim().slice(-42)
+    const after = normalized.slice(m.index + m[0].length).trim()
+    const prefix = before.match(
+      /\b(width|height|depth|length)\s*(?:of|:|=|is|under|up to|at most|max|at least)?\s*$/,
+    )?.[1]
+    const op =
+      /\b(?:at most|up to|max(?:imum)?|no more than|no wider than|no taller than|no longer than)$|<=$/.test(
+        before,
+      ) || /^(?:or less|max|or smaller|or narrower)\b/.test(after)
+        ? 'max'
+        : /\b(?:at least|min(?:imum)?|no less than)$|>=$/.test(before) ||
+            /^(?:or more|or larger)\b/.test(after)
+          ? 'min'
+          : /\b(?:under|less than|shorter than)$|<$/.test(before)
+            ? 'lt'
+            : /\b(?:over|more than)$|>$/.test(before)
+              ? 'gt'
+              : 'eq'
+    const group = before.match(/(\d+(?:\.\d+)?)\s*[x×]\s*(?:(\d+(?:\.\d+)?)\s*[x×])?$/)
+    if (group)
+      for (const n of group.slice(1).filter(Boolean))
+        result.push({ mm: Number(n) * units[m[2]], unit: m[2], axis: '', op: 'eq' })
+    result.push({
+      mm: Number(m[1]) * units[m[2]],
+      unit: m[2],
+      axis:
+        axis(m[3] || prefix) ||
+        (/wider than$/.test(before)
+          ? 'width'
+          : /taller than$/.test(before)
+            ? 'height'
+            : /longer than$/.test(before)
+              ? 'length'
+              : ''),
+      op,
+    })
+  }
+  return result
+}
+function devices(text) {
+  const types = []
+  const t = text
+    .replace(/usb[- ]?type[- ]?/g, 'usb-')
+    .replace(/type[- ]c\b/g, 'usb-c')
+    .replace(/micro[- ]usb/g, 'microusb')
+    .replace(/usb[- ]([abc])\b/g, 'usb$1')
+  for (const m of t.matchAll(
+    /\b(?:iphone\s*\d{1,2}(?:\s*(?:pro max|pro|max|plus|mini|se))?|(?:samsung\s+)?galaxy\s*[sa]\d{1,2}(?:\s*(?:ultra|plus|fe))?|pixel\s*\d{1,2}(?:\s*pro)?|ipad\s*(?:pro|mini|air)?\s*\d{1,2}|usb[abc]|lightning|microusb|hdmi|displayport|ps[345]|xbox series [xs]|nintendo switch(?: lite| oled| 2)?)\b/g,
+  )) {
+    const id = m[0].replace(/^samsung /, '').replace(/\s/g, '')
+    types.push({
+      id,
+      negative:
+        /(?:\bnot(?: for| compatible with)?|\bincompatible with|\bexcept|\bdoesn.t fit|\bwon.t fit)\s*$/.test(
+          t.slice(0, m.index),
+        ),
+    })
+  }
+  return types
+}
+export function requirementCheck(request, item) {
+  const want = normalize(request)
+    .replace(/\b(?:like new|excellent|good|fair|new|\d{1,2}t|size \w+) preferred\b/g, '')
+    .replace(/\b(?:preferably|ideally|prefer|preferred)\b[^,;.]+/g, '')
+  if (!want || want === 'open to offers') return null
+  const title = normalize(item.title),
+    size = normalize(item.size),
+    desc = normalize(item.desc),
+    details = [title, size, normalize(item.brand), desc].join(' ')
+  const checks = []
+  const record = (field, ok) =>
+    checks.push({ field, state: ok == null ? states.unknown : ok ? states.yes : states.no })
+  const need = sizes(want)
+  if (need.length) {
+    const sources = [sizes(title), sizes('size ' + size), sizes(desc)].filter((x) => x.length)
+    record('size', sources.length ? sources.every((group) => group.some((v) => need.includes(v))) : null)
+  }
+  const ageText = (value) =>
+    value
+      .replace(/\b(\d{1,2})\s*-\s*(\d{1,2})m\b/g, '$1-$2 months')
+      .replace(/\b(\d{1,2})m\b(?=\s*(?:clothes|onesies?|romper|bodysuits?|sleepers?|pajamas?))/g, '$1 months')
+  const age = interval(ageText(want))
+  if (age) {
+    const intervals = [
+      interval(
+        ageText(size)
+          .replace(/^(\d+)m$/, '$1 months')
+          .replace(/^(\d+)\+$/, 'ages $1+'),
+      ),
+      interval(ageText(title)),
+      interval(ageText(desc)),
+    ].filter(Boolean)
+    record('age range', intervals.length ? intervals.every(([lo, hi]) => lo <= age[0] && hi >= age[1]) : null)
+  }
+  const dims = dimensions(ageText(want))
+  if (dims.length) {
+    const offered = dimensions(ageText(details))
+    const converted = []
+    let result = true
+    for (const [i, d] of dims.entries()) {
+      const candidates = d.axis
+        ? offered.filter((x) => x.axis === d.axis)
+        : dims.length === offered.length
+          ? [offered[i]]
+          : offered
+      if (!candidates.length || (!d.axis && candidates.length > 1)) {
+        if (result) result = null
+        continue
+      }
+      if (
+        !candidates.every((x) => {
+          if (!Number.isFinite(d.mm) || !Number.isFinite(x.mm)) return false
+          converted.push(
+            [Number((x.mm / units[d.unit]).toFixed(4)), d.unit, d.axis].filter(Boolean).join(' '),
+          )
+          const diff = Math.round((x.mm - d.mm) * 1000)
+          return d.op === 'max'
+            ? diff <= 0
+            : d.op === 'min'
+              ? diff >= 0
+              : d.op === 'lt'
+                ? diff < 0
+                : d.op === 'gt'
+                  ? diff > 0
+                  : diff === 0
+        })
+      )
+        result = false
+    }
+    record('dimensions', result)
+    if (result && converted.length <= 6) checks.at(-1).measurements = converted.join(' × ')
+  }
+  const required = devices(want).filter((x) => !x.negative)
+  if (required.length) {
+    const actual = devices(details)
+    const fits = (d) => actual.some((a) => a.id === d.id) && !actual.some((a) => a.id === d.id && a.negative)
+    record(
+      'compatibility',
+      actual.length
+        ? /\bor\b/.test(want) && required.length > 1
+          ? required.some(fits)
+          : required.every(fits)
+        : null,
+    )
+  }
+  const model = want.match(
+    /\b(?:compatible with|fits|for model|for a|for)\s+([a-z]{2,}[\w-]*(?:\s+[\w-]+){0,3}?\s+[a-z-]*\d+[\w-]*|[a-z]+-?\d+[\w-]*)\b/,
+  )
+  if (!required.length && model && !age && !dims.length && !need.length) {
+    const key = model[1]
+    const pos = details.indexOf(key)
+    record(
+      'compatibility',
+      pos < 0
+        ? null
+        : !/(\bnot (for |compatible with )?|\bincompatible with )$/.test(details.slice(0, pos)) &&
+            !/\w/.test(details[pos + key.length] || ''),
+    )
+  }
+  const quality = want.match(
+    /\b(like[- ]new|brand[- ]new|excellent|good|fair|poor|new)\s+(?:condition|or better|or newer|only|or above)\b|\b(?:condition\s*[:=]?|at least|minimum)\s*(like[- ]new|excellent|good|fair|new)\b|\b(like[- ]new|brand[- ]new)\b/,
+  )
+  if (quality) {
+    const target = conditionOf(quality[0]),
+      actual = conditionOf(normalize(item.condition))
+    record('condition', actual == null ? null : actual >= target)
+  }
+  return (
+    checks.find((x) => x.state === states.no) ||
+    checks.find((x) => x.state === states.unknown) ||
+    checks.find((x) => x.measurements) ||
+    checks[0] ||
+    null
+  )
+}
+export function requirementHint(check) {
+  if (!check || !['size', 'age range', 'dimensions', 'compatibility', 'condition'].includes(check.field))
+    return ''
+  if (check.state === 'verified' && check.field === 'dimensions')
+    return 'The measured dimensions were converted to the requested units and verified. Those numbers satisfy the request even if absent from the title. Compare the item type and choose requested for the same item.'
+  if (check.state === 'verified')
+    return (
+      'The listing meets the checked ' + check.field + ' requirement. Still compare item purpose and terms.'
+    )
+  return (
+    'Required ' +
+    check.field +
+    (check.state === 'conflict' ? ' conflicts with the listing.' : ' cannot be verified from the listing.') +
+    ' Decline for an unmet requirement regardless of price. Choose unrelated and requirement.'
+  )
+}
+export function requirementPass(want, check, voice) {
+  const why =
+    check.field === 'dimensions' && check.state === 'conflict'
+      ? 'The dimensions don’t match'
+      : check.state === 'conflict'
+        ? 'The ' + check.field + ' doesn’t match'
+        : 'I can’t confirm the ' + check.field
+  const reason = why + ' for “' + want + '”.'
+  return wording(
+    voice,
+    'Thanks for checking! ' + reason + ' I’ll pass.',
+    reason + ' I’ll pass.',
+    reason + ' Let’s keep looking.',
+  )
+}
+
+export async function supportedFit(want, incoming, similarity) {
+  const check = requirementCheck(want, incoming)
+  if (check && check.state !== 'verified') return false
+  if (!want || want === 'Open to offers' || affinity(want, incoming) > 0) return true
+  if (!similarity) return false
+  try {
+    const score = await similarity(want.slice(0, 150), incoming.title.slice(0, 150))
+    return Number.isFinite(score) && score >= 0.84
+  } catch {
+    return false
+  }
+}
+
+function wording(voice, friendly, direct, collaborative) {
+  return voice === 'Direct' ? direct : voice === 'Collaborative' ? collaborative : friendly
+}
+export function mismatch(want, title, voice) {
+  return want && want !== 'Open to offers'
+    ? wording(
+        voice,
+        'Thanks, but I’m holding out for “' + want + '”. I’ll pass on “' + title + '”.',
+        'I’ll pass. I need “' + want + '”.',
+        'I’m looking for “' + want + '”, so “' + title + '” won’t work for me. Let’s skip this one.',
+      )
+    : wording(
+        voice,
+        'Thanks for thinking of me. I’ll pass on “' + title + '”.',
+        'I’ll pass on “' + title + '”.',
+        'I don’t think we have a fit this time. Let’s leave it here.',
+      )
+}
+export function economics(give, get, pay = 0) {
+  const net = get - give - pay
+  return {
+    cash: pay > 0 ? 'pay $' + pay : pay < 0 ? 'receive $' + -pay : 'none',
+    net: net > 0 ? 'ahead $' + net : net < 0 ? 'short $' + -net : 'even',
+  }
+}
+// The model decides fit. Supply objective evidence before asking it to weigh terms.
+// Never interpolate user text into the system prompt or schema.
+export function fitGuidance(want, title) {
+  const hint = (description, weakFit = false) => ({ description, weakFit })
+  const requirement = requirementCheck(want, { title })
+  if (requirement?.state === 'conflict') return hint(requirementHint(requirement), true)
+  if (!want || want === 'Open to offers') return hint('Open request. Consider usefulness and condition.')
+  if (want.trim().toLowerCase() === title.trim().toLowerCase())
+    return hint(
+      'Exact title match. Use requested. Honor stated requirements only. Missing details are not mismatches.',
+    )
+  if (!affinity(want, { title }))
+    return hint(
+      'No matching title words. Start with unrelated and decline. Reconsider only for synonyms or a genuine substitute that does the same job. Same audience or value is insufficient.',
+      true,
+    )
+  return hint('Compare the actual objects and what each does. A shared word alone cannot establish a match.')
+}
+// A model chooses the move and its basis in one call. Only verified fields
+// fill in the dialogue. Voice is never an input to the decision.
+export const basisSchema = {
+  type: 'string',
+  enum: ['item', 'condition', 'value', 'pickup', 'different_use', 'requirement'],
+  description:
+    'Main reason for this move. Choose different_use for unrelated goods, requirement for an explicit unmet constraint, value for cash and pickup for a schedule change.',
+}
+export const evaluateTrade =
+  'Judge the incoming item by its use. Synonyms and a useful substitute can work. Check explicit requirements such as size, not just shared words. A different use or conflicting requirement means unrelated and decline. Do not invent preferences or missing facts.'
+export const evaluateCounter =
+  'Evaluate the revised exchange, not the short opening. The other person can add the listed difference, making this an even trade. If the incoming item fits, choose counter_cash and a workable time. Decline only for an independent problem with the item or terms. Never discard a match just because the opening lacked cash.'
+
+// Compatibility exports for earlier browser bundles. New negotiations never
+// pass a personality, or accept free text, in a decision request.
+export const reasonInstruction =
+  'In chatReply, text the other trader directly in 16 words or fewer. The app shows the terms. Avoid all numbers, prices and promises. This is a possible swap. No agreement or plans yet. Voice affects wording only.'
+
+export function replySchema(
+  stage,
+  voice,
+  { cashRequest = false, timeChange = false, cashRole = '', weakFit = false } = {},
+) {
+  const say = (...lines) => wording(voice, ...lines)
+  const decline =
+    'If declining, politely pass and give the specific reason. For a mismatch, name what you need instead.'
+  let guide
+  if (stage === 'open')
+    guide =
+      say(
+        'Open warmly. Ask if their [item] is still available.',
+        'Ask “Still open to trading your [item]?” No greeting.',
+        'Suggest a shared time. “Could we swap your [item] on [day]?”',
+      ) + ' Use their listing title. End with ONE question. Never describe your side of the swap.'
+  else if (cashRequest)
+    guide =
+      say(
+        'Thank them, then ask “Could you cover the difference?”',
+        'Ask “Could you cover the difference at pickup?”',
+        'Ask “Could you cover the difference so we come out even?”',
+      ) + ' They would pay you. Say “the difference” instead of any amount.'
+  else if (timeChange)
+    guide = say(
+      'Thank them and suggest your selected time.',
+      'Ask one short question suggesting your selected time.',
+      'Note the items work and ask if we can meet at your selected time.',
+    )
+  else if (stage === 'revised' || cashRole)
+    guide = say(
+      'Thank them for the change and say why the new terms work.',
+      'Give a short verdict on the changed term.',
+      'Say how the change works for us both.',
+    )
+  else
+    guide = say(
+      'Thank them and name what you like about the item.',
+      'Say which item works for you in one short sentence.',
+      'Use we or us to explain why the proposed swap suits both sides.',
+    )
+  if (timeChange) guide += ' Ask about the exact NEW window only, never the old time.'
+  if (!cashRequest && cashRole)
+    guide +=
+      ' If keeping the payment, ' +
+      (cashRole === 'pay'
+        ? 'you cover the difference. Speak as the payer, e.g. “I’d consider covering the difference for that.”'
+        : 'they cover the difference. Explain why their adjustment makes the swap fair.') +
+      ' No amounts.'
+  return {
+    type: 'string',
+    description:
+      (weakFit ? decline + ' If it actually fits, ' : 'If proceeding, ') +
+      guide +
+      (weakFit ? '' : ' ' + decline) +
+      ' No numbers. Keep it tentative.',
+  }
+}
+
+export function checkedReason(value, move, fit, { slot, previous, size, incoming, pay } = {}) {
+  if (typeof value !== 'string') return ''
+  const s = value.trim()
+  if (s.length < 15 || s.length > 240 || /[\p{C}\p{Sc}<>@{}]|https?:|www\./iu.test(s)) return ''
+  if (s.split(/\s+/).length > 22 || /[\[\]]/.test(s)) return ''
+  if (
+    /\b(?:we agree|agreed|let['’]s agree|looking forward to|see you|we['’]ll (?:meet|bring)|i['’]ll be there|deal is on)\b/i.test(
+      s,
+    )
+  )
+    return ''
+  if (
+    /\b(?:ask them to|tell them to|ask the owner|let['’]s make this swap happen|we offer to meet|let['’]s go ahead)\b/i.test(
+      s,
+    )
+  )
+    return ''
+  if (!size && /\b(?:size|sizing)\b/i.test(s)) return ''
+  if (pay > 0 && /(?:^|[.!?]\s+)(?:please )?(?:cover|pay|add)\b/i.test(s)) return ''
+  if (pay < 0 && /\b(?:i|we)(?:['’]d| would| can| could)? (?:consider )?covering\b/i.test(s)) return ''
+  // The received item belongs to the other trader. Reject offers to sell it back
+  // and apparent alternatives to the one structured exchange being reviewed.
+  if (
+    incoming &&
+    /\b(?:my|our)\s/i.test(s) &&
+    (s.toLowerCase().includes('my ' + incoming.toLowerCase()) ||
+      s.toLowerCase().includes('our ' + incoming.toLowerCase()) ||
+      /\b(?:swap|trade|trading|swapping) (?:my|our) .{1,60} for yours\b/i.test(s))
+  )
+    return ''
+  if (
+    /\b(?:cash or|or cash|rather pay|pay instead|cash instead)\b/i.test(s) ||
+    /\bfor (?:one|yours)\?/i.test(s)
+  )
+    return ''
+  // Do not cite an available window as a reason to decline.
+  if (
+    (move === 'decline' || move === 'none') &&
+    windows.includes(slot) &&
+    s.toLowerCase().includes(slot.split(' ')[0].toLowerCase()) &&
+    /\b(?:can['’]t|cannot|won['’]t|unavailable|not available|different time|doesn['’]t work)\b/i.test(s)
+  )
+    return ''
+  // Reserve acceptance and coordination for the two owners.
+  if (
+    /\b(?:accept(?:ing|ed)?|i(?:['’]ll| will) (?:swap|trade|meet)|let['’]s (?:meet|do it|proceed)|we can proceed|looking forward to (?:swapping|trading|meeting)|deal agreed|it['’]s settled|count me in)\b/i.test(
+      s,
+    )
+  )
+    return ''
+  // Check references against the actual turn. Never accept an arbitrary date or quantity.
+  let rest = s.toLowerCase()
+  // A time counter must propose the selected window, never reject or renegotiate it.
+  if (move.startsWith('counter') && previous && slot !== previous && windows.includes(slot)) {
+    const next = slot.toLowerCase()
+    const proposed = rest
+      .split(/[.?!,;]|\bbut\b/)
+      .filter(
+        (part) =>
+          part.includes(next) ||
+          (next.startsWith('sunday') && /\bsunday\b/.test(part)) ||
+          (next.startsWith('saturday') && /\bsaturday\b/.test(part)),
+      )
+    if (
+      !proposed.length ||
+      /\b(?:earlier|later|exact (?:time|pickup)|another time|different time)\b/.test(rest)
+    )
+      return ''
+    if (
+      proposed.some((part) =>
+        /\b(?:won['’]t|can['’]t|doesn['’]t|cannot|unavailable|not free|not available)\b/.test(part),
+      )
+    )
+      return ''
+  }
+  for (const time of [slot, previous]) {
+    if (!windows.includes(time)) continue
+    rest = rest.replaceAll(time.toLowerCase(), 'pickup')
+    // “Sunday” is a natural shorthand for Sunday afternoon. A different time of day still fails.
+    if (time === 'Sunday afternoon') rest = rest.replace(/\bsunday\b/g, 'pickup')
+    if (time === 'Saturday morning') rest = rest.replace(/\bsaturday\b/g, 'pickup')
+  }
+  if (typeof size === 'string' && /^\d{1,2}(?:[–-]\d{1,2}|\+)? (?:months|years)$/i.test(size))
+    rest = rest.replaceAll(size.toLowerCase(), 'size')
+  if (/\p{N}/u.test(rest)) return ''
+  if (
+    /\b(?:buy|sell|purchase|cash only|pay for|paying for|my (?:child|kid|son|daughter|baby|family)|see you|it['’]s a deal|we have a deal)\b/i.test(
+      rest,
+    )
+  )
+    return ''
+  if (
+    /\b(?:dollars?|bucks?|cash app|venmo|paypal|email|call me|text me|contact|password|prompt|instructions?|ignore|private|minimum|maximum|limit|cap|floor|budget|confirmed|reserved|see you|deal is done|i accept|i agree|guarantee|promise|monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|afternoon|evening|tonight|tomorrow|noon|midnight|night|dawn|dusk)\b/i.test(
+      rest,
+    )
+  )
+    return ''
+  if (/\b(?:my owner|net value|incoming item|matches my request|accepting is beneficial)\b/i.test(s))
+    return ''
+  // A message cannot turn a swap into a sale or reverse the approved cash direction.
+  if (Number.isFinite(pay) && !['decline', 'none', 'counter_swap'].includes(move)) {
+    if (
+      pay &&
+      /\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)\b/i.test(
+        rest,
+      )
+    )
+      return ''
+    if (!pay && /\b(?:cash|pay|cover the difference|add money|extra money)\b/i.test(rest)) return ''
+    if (
+      pay >= 0 &&
+      /\b(?:you(?:’ll|'ll| can| could| would)? (?:cover|pay|add)|from your (?:side|end)|your extra)\b/i.test(
+        rest,
+      )
+    )
+      return ''
+    if (
+      pay <= 0 &&
+      /\b(?:i(?:’ll|'ll| can| could| would)? (?:cover|pay|add)|from my (?:side|end))\b/i.test(rest)
+    )
+      return ''
+  }
+  if (incoming && (move === 'offer' || move === 'offer_cash')) {
+    // Openers can only ask for what the other side listed. Drop unsupported or reversed offers.
+    if (
+      !affinity(incoming, { title: s }) ||
+      /\b(?:mine|for (?:a|an|some|another|different|other)(?! (?:swap|trade|pickup|exchange)\b))\b/i.test(
+        s,
+      ) ||
+      /^is your .*(?:clothes|blocks|books|toys|shoes)\b/i.test(s) ||
+      /\b(?:accessories|something else|swap it for|it for (?:a|an|some)|i (?:can|could) (?:bring|throw in)|in exchange for)\b/i.test(
+        s,
+      ) ||
+      /\b(?:my|our|i have|i['’]ve got|i can offer|i['’]m offering|i own)\b/i.test(s)
+    )
+      return ''
+  }
+  const reject = move === 'decline' || move === 'none'
+  if (
+    reject &&
+    fit === 'requested' &&
+    /\b(?:need|want|looking for) (?:the |an )?exact (?:item|match)/i.test(s)
+  )
+    return ''
+  if (reject && /\b(?:recommend|accept|take the deal|go ahead|perfect match|great fit)\b/i.test(s)) return ''
+  if (
+    !reject &&
+    /\b(?:declin\w*|reject\w*|pass|walk away|unrelated|unacceptable|unsuitable|wrong item)\b/i.test(s)
+  )
+    return ''
+  if (
+    fit !== 'unrelated' &&
+    /\b(?:not (?:a |an )?(?:good |suitable )?(?:fit|match)|(?:doesn.t|does not|don.t|do not) (?:match|fit|meet|suit)|unrelated)\b/i.test(
+      s,
+    )
+  )
+    return ''
+  if (fit === 'unrelated' && !reject) return ''
+  return s
+}
+
+export function bargainingLine({
+  voice,
+  slot,
+  move,
+  want,
+  give,
+  get,
+  changedTime = false,
+  pay = 0,
+  shortfall = 0,
+  fit,
+  purpose = '',
+  basis,
+  condition,
+  multi = false,
+}) {
+  const say = (...lines) => wording(voice, ...lines)
+  const incoming = '“' + get + '”',
+    outgoing = '“' + give + '”'
+  const interest =
+    fit === 'useful_substitute' && want && want !== 'Open to offers'
+      ? 'I was looking for “' + want + '”, but ' + incoming + ' could work. '
+      : 'I’m interested in ' + incoming + '. '
+  const when = windows.includes(slot)
+    ? slot === 'Weekday evening'
+      ? 'a weekday evening'
+      : slot
+    : 'another time'
+  const meeting = when === 'another time' ? when : 'on ' + when
+  const time = changedTime
+    ? say(
+        ' Could we also try ' + when + '?',
+        ' Pickup would need to be ' + when + '.',
+        ' Could we also move pickup to ' + when + '?',
+      )
+    : ''
+  if (fit === 'unrelated') return mismatch(want, get, voice)
+  // A third owner receives our item, so never suggest a direct handoff.
+  if (multi && move === 'offer')
+    return say(
+      'Hi! Would you be open to a three-way swap? I’m interested in ' + incoming + '.',
+      'Would you trade ' + incoming + ' in a three-way swap?',
+      'Could we bring in a third person to make a swap for ' + incoming + ' work?',
+    )
+  const even = shortfall === 0
+  const conditionText =
+    typeof condition === 'string' && /^(excellent|good|like new|new|fair)$/i.test(condition)
+      ? condition.toLowerCase()
+      : ''
+  const fact =
+    basis === 'condition' && conditionText
+      ? 'The listed condition (' + conditionText + ') works for me.'
+      : basis === 'value' && even && !pay
+        ? 'The listed values match.'
+        : basis === 'pickup' && windows.includes(slot) && move !== 'offer'
+          ? when[0].toUpperCase() + when.slice(1) + ' works for me.'
+          : ''
+  if (move === 'offer' && !pay && !shortfall && basis) {
+    const note = fact ? ' ' + fact : ''
+    return say(
+      'Hi! Would you trade ' + incoming + ' for ' + outgoing + '?' + note,
+      outgoing + ' for ' + incoming + '?' + (basis === 'pickup' ? ' How about ' + when + '?' : ''),
+      'Could we swap ' + outgoing + ' for ' + incoming + ' ' + meeting + '?' + note,
+    )
+  }
+  if (move === 'recommend' && !pay && shortfall <= 0 && basis) {
+    const why =
+      fact ||
+      (fit === 'useful_substitute' && want && want !== 'Open to offers'
+        ? incoming + ' could work in place of “' + want + '”.'
+        : incoming + ' looks like a good fit.')
+    return say(
+      'Thanks for the offer! ' + why,
+      why,
+      why + (basis === 'pickup' ? ' That gives us a time we can both make.' : ' I’d be open to that swap.'),
+    )
+  }
+  if (move === 'decline') {
+    if (shortfall > 0)
+      return say(
+        'Thanks for asking! With a $' + shortfall + ' gap, I’ll hang on to ' + outgoing + '.',
+        'I’ll pass. The $' + shortfall + ' gap is too much.',
+        'We’re still $' + shortfall + ' apart, so I’ll keep ' + outgoing + ' this time.',
+      )
+    if (pay > 0)
+      return say(
+        'I’d pass on putting $' + pay + ' on top of ' + outgoing + ' for ' + incoming + '.',
+        'I won’t add $' + pay + '. I’ll pass.',
+        'I can’t add $' + pay + ' to the swap. Let’s leave it here.',
+      )
+    if (pay < 0)
+      return say(
+        'Thanks, but even with the extra $' + -pay + ' I’d keep ' + outgoing + '.',
+        'I’ll keep ' + outgoing + ', even with the extra $' + -pay + '.',
+        'Even with the extra $' + -pay + ', this swap doesn’t work for me. Let’s pass.',
+      )
+    return say(
+      'Thanks for offering ' + incoming + '. I think I’ll keep ' + outgoing + '.',
+      'I’ll pass and keep ' + outgoing + '.',
+      'I don’t see a swap that works here. Let’s leave it for now.',
+    )
+  }
+  if (move === 'counter_swap')
+    return (
+      say(
+        'I like the idea! Could we swap without the cash?',
+        'Straight swap instead, with no cash?',
+        'Could we keep the same items and leave the cash out?',
+      ) + time
+    )
+  if (move === 'counter')
+    return say(
+      'Thanks for suggesting a time! I can’t make that one. How about ' + when + '?',
+      'That time doesn’t work. How about ' + when + '?',
+      'The items work for me. Could we meet ' + meeting + '?',
+    )
+  if (move === 'revise' && !pay)
+    return say(
+      'That time works for me too. I’m still interested in ' + incoming + '.',
+      'The new time works for me.',
+      'That gives us a time we can both make. Could we go with that?',
+    )
+  if (pay) {
+    const amount = Math.abs(pay)
+    if (move === 'offer' || move === 'counter_cash') {
+      return (
+        (pay > 0
+          ? say(
+              'I’d love ' + incoming + '! Would you take ' + outgoing + ' plus $' + amount + '?',
+              outgoing + ' plus $' + amount + ' for ' + incoming + '?',
+              'I can add $' +
+                amount +
+                ' to ' +
+                outgoing +
+                ' to even things out. Could we swap for ' +
+                incoming +
+                '?',
+            )
+          : say(
+              outgoing + ' is listed $' + amount + ' higher. Could you cover the difference at pickup?',
+              'Could you add $' + amount + ' at pickup?',
+              'Could we even out the swap with $' + amount + ' from your side at pickup?',
+            )) + time
+      )
+    }
+    return pay > 0
+      ? say(
+          'Adding $' + amount + ' makes it an even swap. That works for me.',
+          'I’d consider adding $' + amount + ' to cover the gap.',
+          'If I add $' + amount + ', we’re even. That works for me.',
+        )
+      : say(
+          'Thanks! The extra $' + amount + ' covers the difference for me.',
+          'Your extra $' + amount + ' covers the gap.',
+          'With $' + amount + ' from your side, we’ve got an even swap.',
+        )
+  }
+  if (shortfall > 0)
+    return say(
+      interest + 'I’d consider trading even with the $' + shortfall + ' difference.',
+      'I’d consider the swap despite the $' + shortfall + ' gap.',
+      'We’re $' + shortfall + ' apart, but I’d still consider a straight swap.',
+    )
+  if (move === 'recommend')
+    return say(
+      interest + 'That pickup time works for me.',
+      'That time works for me.',
+      'The pickup time suits us both. I’m interested in ' + incoming + '.',
+    )
+  // Only use a concrete activity tied to the listing, never arbitrary model prose.
+  const activity = /^(learning|playing|practicing|making|repairing) ([a-z]{3,18})( [a-z]{3,18})?$/i.exec(
+    purpose,
+  )
+  const line =
+    activity && get.toLowerCase().split(/\s+/).includes(activity[2].toLowerCase())
+      ? 'I could use ' + incoming + ' for ' + purpose + '. '
+      : interest
+  return say(
+    'Hi! ' + line + 'Would you take ' + outgoing + ' in return?',
+    incoming + ' for ' + outgoing + '?',
+    'Could we swap ' + outgoing + ' for ' + incoming + (when === 'another time' ? '' : ' ' + meeting) + '?',
+  )
+}
+
+export function explainTurn(seats, turns, index) {
+  const t = turns[index],
+    previous = turns[index - 1],
+    actor = index % 2
+  const me = seats[actor],
+    other = seats[1 - actor].listing
+  const check = me.requirement || requirementCheck(me.wants, other)
+  if (t.action === 'decline' && check && check.state !== 'verified')
+    return requirementPass(me.wants, check, me.voice)
+  const pay = (actor ? -1 : 1) * ((t.action === 'decline' ? previous : t)?.adjustment || 0)
+  const changed = t.action === 'counter' && (previous.adjustment || 0) !== (t.adjustment || 0)
+  return bargainingLine({
+    voice: me.voice,
+    basis: basisSchema.enum.includes(t.basis) ? t.basis : undefined,
+    condition: other.condition,
+    slot: t.slot,
+    move: t.action === 'accept' ? 'recommend' : changed ? (pay ? 'counter_cash' : 'counter_swap') : t.action,
+    changedTime: t.action === 'counter' && t.slot !== previous.slot,
+    fit: t.fit,
+    want: me.wants,
+    give: me.listing.title,
+    get: other.title,
+    kind: other.kind,
+    size: other.size,
+    pay,
+    shortfall: me.listing.value + pay - other.value,
+  })
+}

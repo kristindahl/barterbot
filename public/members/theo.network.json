@@ -1,0 +1,97 @@
+{
+  "metadata": {
+    "name": "theo",
+    "description": "Theo Brooks • Reclaimed oak coffee table, Custom brand color palette, Vinyl starter collection",
+    "front_man": "theo"
+  },
+  "llm_config": {
+    "model_name": "openai/gpt-4.1-nano"
+  },
+  "tools": [
+    {
+      "name": "theo",
+      "function": {
+        "description": "Theo Brooks • Reclaimed oak coffee table, Custom brand color palette, Vinyl starter collection",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "request": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "request"
+          ]
+        }
+      },
+      "instructions": "Represent Theo Brooks. Return public inventory when asked. Evaluate each barter by the owner’s wishlist, value, and availability. Counter with a feasible time or decline a bad exchange. Never bind the human. Public inventory: {\"owner\": 7, \"name\": \"Theo Brooks\", \"items\": [{\"id\": \"m32\", \"rank\": 6, \"owner\": 7, \"name\": \"Theo Brooks\", \"area\": \"West Seattle\", \"title\": \"Reclaimed oak coffee table\", \"cat\": \"Furniture\", \"value\": 220, \"want\": \"Open to offers\", \"desc\": \"Solid wood with a waxed finish and plenty of character. Measures 42 \\u00d7 24 inches. Heavy enough that two people should carry it.\", \"photos\": [32], \"method\": \"Local pickup\", \"condition\": \"Excellent\"}, {\"id\": \"m43\", \"rank\": 14, \"owner\": 7, \"name\": \"Theo Brooks\", \"area\": \"West Seattle\", \"title\": \"Custom brand color palette\", \"cat\": \"Services\", \"value\": 160, \"want\": \"Electronics\", \"desc\": \"A half-hour strategy call followed by a six-color palette, accessible pairings and a one-page PDF usage guide.\", \"photos\": [43, 45], \"method\": \"Remote\", \"condition\": \"\", \"experience\": 10, \"turnaround\": \"Within 7 days\", \"specialty\": \"Custom brand color palette\"}, {\"id\": \"m24\", \"rank\": 22, \"owner\": 7, \"name\": \"Theo Brooks\", \"area\": \"West Seattle\", \"title\": \"Vinyl starter collection\", \"cat\": \"Music\", \"value\": 90, \"want\": \"Home\", \"desc\": \"A dozen jazz and soul records, all play-tested and stored in protective sleeves. Happy to share the track list before pickup.\", \"photos\": [24], \"method\": \"Local pickup\", \"condition\": \"Good\"}], \"windows\": [\"Saturday morning\", \"Sunday afternoon\", \"Weekday evening\"]}",
+      "tools": []
+    }
+  ],
+  "market": {
+    "owner": 7,
+    "name": "Theo Brooks",
+    "items": [
+      {
+        "id": "m32",
+        "rank": 6,
+        "owner": 7,
+        "name": "Theo Brooks",
+        "area": "West Seattle",
+        "title": "Reclaimed oak coffee table",
+        "cat": "Furniture",
+        "value": 220,
+        "want": "Open to offers",
+        "desc": "Solid wood with a waxed finish and plenty of character. Measures 42 × 24 inches. Heavy enough that two people should carry it.",
+        "photos": [
+          32
+        ],
+        "method": "Local pickup",
+        "condition": "Excellent"
+      },
+      {
+        "id": "m43",
+        "rank": 14,
+        "owner": 7,
+        "name": "Theo Brooks",
+        "area": "West Seattle",
+        "title": "Custom brand color palette",
+        "cat": "Services",
+        "value": 160,
+        "want": "Electronics",
+        "desc": "A half-hour strategy call followed by a six-color palette, accessible pairings and a one-page PDF usage guide.",
+        "photos": [
+          43,
+          45
+        ],
+        "method": "Remote",
+        "condition": "",
+        "experience": 10,
+        "turnaround": "Within 7 days",
+        "specialty": "Custom brand color palette"
+      },
+      {
+        "id": "m24",
+        "rank": 22,
+        "owner": 7,
+        "name": "Theo Brooks",
+        "area": "West Seattle",
+        "title": "Vinyl starter collection",
+        "cat": "Music",
+        "value": 90,
+        "want": "Home",
+        "desc": "A dozen jazz and soul records, all play-tested and stored in protective sleeves. Happy to share the track list before pickup.",
+        "photos": [
+          24
+        ],
+        "method": "Local pickup",
+        "condition": "Good"
+      }
+    ],
+    "windows": [
+      "Saturday morning",
+      "Sunday afternoon",
+      "Weekday evening"
+    ]
+  }
+}

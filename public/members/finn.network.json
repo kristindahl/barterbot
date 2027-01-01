@@ -1,0 +1,111 @@
+{
+  "metadata": {
+    "name": "finn",
+    "description": "Finn Davis • Mature Monstera deliciosa, Handmade stoneware mugs, Monstera cutting, Minimalist wood side table",
+    "front_man": "finn"
+  },
+  "llm_config": {
+    "model_name": "openai/gpt-4.1-nano"
+  },
+  "tools": [
+    {
+      "name": "finn",
+      "function": {
+        "description": "Finn Davis • Mature Monstera deliciosa, Handmade stoneware mugs, Monstera cutting, Minimalist wood side table",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "request": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "request"
+          ]
+        }
+      },
+      "instructions": "Represent Finn Davis. Return public inventory when asked. Evaluate each barter by the owner’s wishlist, value, and availability. Counter with a feasible time or decline a bad exchange. Never bind the human. Public inventory: {\"owner\": 5, \"name\": \"Finn Davis\", \"items\": [{\"id\": \"m20\", \"rank\": 4, \"owner\": 5, \"name\": \"Finn Davis\", \"area\": \"Queen Anne\", \"title\": \"Mature Monstera deliciosa\", \"cat\": \"Home\", \"value\": 65, \"want\": \"Home\", \"desc\": \"Five feet tall with beautifully split leaves. Rooted in a 12-inch nursery pot. Bring a box to keep it upright on the ride home.\", \"photos\": [20, 19], \"method\": \"Local pickup\", \"condition\": \"Excellent\"}, {\"id\": \"m38\", \"rank\": 12, \"owner\": 5, \"name\": \"Finn Davis\", \"area\": \"Queen Anne\", \"title\": \"Handmade stoneware mugs\", \"cat\": \"Home\", \"value\": 48, \"want\": \"Plants\", \"desc\": \"Four wheel-thrown mugs in soft pastel glazes. Dishwasher safe. Each holds about ten ounces.\", \"photos\": [38], \"method\": \"Local pickup\", \"condition\": \"Like new\"}, {\"id\": \"m19\", \"rank\": 20, \"owner\": 5, \"name\": \"Finn Davis\", \"area\": \"Queen Anne\", \"title\": \"Monstera cutting\", \"cat\": \"Home\", \"value\": 25, \"want\": \"Open to offers\", \"desc\": \"One rooted cutting with two leaves and a healthy node. Ready to pot up. I can include a handful of chunky soil mix.\", \"photos\": [19], \"method\": \"Local pickup\", \"condition\": \"Like new\"}, {\"id\": \"m33\", \"rank\": 28, \"owner\": 5, \"name\": \"Finn Davis\", \"area\": \"Queen Anne\", \"title\": \"Minimalist wood side table\", \"cat\": \"Furniture\", \"value\": 85, \"want\": \"Open to offers\", \"desc\": \"Simple low table with rounded edges. A small water ring on one corner. Fits neatly next to a couch.\", \"photos\": [33], \"method\": \"Local pickup\", \"condition\": \"Good\"}], \"windows\": [\"Saturday morning\", \"Sunday afternoon\", \"Weekday evening\"]}",
+      "tools": []
+    }
+  ],
+  "market": {
+    "owner": 5,
+    "name": "Finn Davis",
+    "items": [
+      {
+        "id": "m20",
+        "rank": 4,
+        "owner": 5,
+        "name": "Finn Davis",
+        "area": "Queen Anne",
+        "title": "Mature Monstera deliciosa",
+        "cat": "Home",
+        "value": 65,
+        "want": "Home",
+        "desc": "Five feet tall with beautifully split leaves. Rooted in a 12-inch nursery pot. Bring a box to keep it upright on the ride home.",
+        "photos": [
+          20,
+          19
+        ],
+        "method": "Local pickup",
+        "condition": "Excellent"
+      },
+      {
+        "id": "m38",
+        "rank": 12,
+        "owner": 5,
+        "name": "Finn Davis",
+        "area": "Queen Anne",
+        "title": "Handmade stoneware mugs",
+        "cat": "Home",
+        "value": 48,
+        "want": "Plants",
+        "desc": "Four wheel-thrown mugs in soft pastel glazes. Dishwasher safe. Each holds about ten ounces.",
+        "photos": [
+          38
+        ],
+        "method": "Local pickup",
+        "condition": "Like new"
+      },
+      {
+        "id": "m19",
+        "rank": 20,
+        "owner": 5,
+        "name": "Finn Davis",
+        "area": "Queen Anne",
+        "title": "Monstera cutting",
+        "cat": "Home",
+        "value": 25,
+        "want": "Open to offers",
+        "desc": "One rooted cutting with two leaves and a healthy node. Ready to pot up. I can include a handful of chunky soil mix.",
+        "photos": [
+          19
+        ],
+        "method": "Local pickup",
+        "condition": "Like new"
+      },
+      {
+        "id": "m33",
+        "rank": 28,
+        "owner": 5,
+        "name": "Finn Davis",
+        "area": "Queen Anne",
+        "title": "Minimalist wood side table",
+        "cat": "Furniture",
+        "value": 85,
+        "want": "Open to offers",
+        "desc": "Simple low table with rounded edges. A small water ring on one corner. Fits neatly next to a couch.",
+        "photos": [
+          33
+        ],
+        "method": "Local pickup",
+        "condition": "Good"
+      }
+    ],
+    "windows": [
+      "Saturday morning",
+      "Sunday afternoon",
+      "Weekday evening"
+    ]
+  }
+}

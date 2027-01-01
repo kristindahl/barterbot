@@ -1,0 +1,51 @@
+# BarterBot tests
+
+Use Node 24 or newer. From the project root run the following commands.
+
+```sh
+cd tests/e2e
+npm ci --ignore-scripts
+npm run installBrowser
+npm test
+```
+
+If Google Chrome is already installed, skip the browser download and use `BB_CHROME=1 npm test` on macOS or Linux. To include Cognizant’s public reference network, add `-- --reference` after `npm test`. That optional test requires internet access and reads public JSON with no sign-in or inference. A failing assertion or unavailable reference causes a nonzero exit.
+
+The public reference check in `tests/reference.mjs` rejects the first prompt before contact, approves the next run for exactly three pinned JSON files and checks that a subsequent run asks again. It rejects a changed path, origin or query and checks the helper call and zero model events.
+
+## What runs
+
+| Test files | What they exercise |
+| --- | --- |
+| e2e/partner.mjs | Three isolated signed-out scenarios including a Little Again swap with no partner traffic and a full-budget check with both sites’ actual read handlers, simulated model decisions, denied or missing consent, outage before billing, duplicate prevention, mid-turn revocation, review in both interfaces and a reservation check after withdrawal of permission. |
+| e2e/member.mjs | Shared profile changes, recovery, deletion, cross-device bookmarks, notification links, Little Again agent preferences, private minimums, two-way messaging with a BarterBot member, question-only rooms, shared history, private declines and undoing learned preferences. Uses a separate local database. |
+| e2e/family.mjs | Checks for separate catalogs and public data, consent and exact-name rejection, a cross-site counter, two owners approving in separate browsers and both confirming receipt, plus phone registration, search, filters, saved listings through reload, listing upload and local negotiation. All traffic is intercepted. |
+| e2e/ui.mjs | Thirteen browser scenarios. Registration, Google, Facebook, X, profile consent, listings and services, mobile layout, filtering, location, messages, alerts, proposals, cash, holds, handoff, reviews, managed demos, recovery, deletion, policies and support. |
+| e2e/cash.mjs | Six signed-out scenarios. Private minimums, filtering before billing, private learned preferences, undo, one-time decisions, two metered demo copies, repeat-run prevention and unchanged inventory. Exact cash counter, private phone revision and decline, stale approval prevention, revocation, cap changes, second approval and release. |
+| e2e/flows.mjs | Five scenarios through the market handler, database and worker. Includes both owners signed out, a repeat worker run, the initiating owner returning to a private proposal in a phone browser, human decisions, three-way swaps, review visibility, expiration, stale writes and cleanup. |
+| agent.mjs, market.mjs | Browser network behavior, agent controls, privacy boundaries, geography, social profiles, rooms, abuse reports and trade rules. |
+| durable.mjs, gateway.mjs, meter.mjs | Matching fairness, backup integrity and recovery, provider responses, quota, metering and budget cutoffs. |
+| reference.mjs | Optional independent network fetch and local execution using the published graph. |
+
+## Isolation and limits
+
+Browser traffic goes through Playwright routing. The app loads from local files under a temporary origin. Browser contexts use a dead proxy as a fallback and block service workers. The local adapter runs the market handler against disposable PostgreSQL in PGlite. It loads the application SQL from all eight migrations, omitting hosted bucket provisioning and scheduling. The tests simulate Supabase Auth, OAuth providers, file storage, inference, billing and scheduled triggers. They do not need production keys. Do not point a manually served copy of the site at this suite. The normal client configuration uses production services.
+
+To run just the browser scenarios after installing dependencies, run `node --test ui.mjs` here. To save About and mobile agent previews, set `BB_SNAPSHOTS` to an existing absolute directory. For a failed UI interaction check the recent actions and on-screen feedback in the test output.
+
+A passing run does not verify third-party approval, uptime, live model quality or payment processing. Cash exchanges happen in person. The automated suite uses no paid model requests. Keep live account passwords, recovery codes and session information outside this folder.
+
+For signed-out changes, include the independent network check with `node tests/e2e/run.mjs --reference`. The public reference check reads network files without authentication or a model call. The browser tests check the shared notification text, which party pays cash, counteroffers, permission changes and navigation width. See [the audit](AUDIT.md) for the separate metered production exercise. Ordinary regression tests never dispatch the production worker.
+
+### Signed-out conversation checks
+
+The protected hosted worker accepts the named exercise `dialogue`. Only the operator can run it. It uses fixed fictional inventory and the production decision path. It does not select member accounts or contact trading partners. It returns the decisions and displayed text without creating histories or offers. A turn with `source: model` uses the generated wording. Any other source indicates fallback wording. The worker applies the shared fit check without a semantic substitute lookup for these fixed cases.
+
+The three cases cover equal-value clothing, a desk and espresso machine with different pickup windows, and a nursery cart offered to someone seeking alphabet blocks. The input fixtures restrict available times. The model can walk away. Inspect the actual actions, speaker perspective, and reasons. Treat a fallback as distinct from a generated message in any report.
+
+Each invocation uses three ordinary background reservations against the monthly spending ledger. The maximum hold is $0.009 per suite. The diagnostic has a separate ceiling of three suites per UTC day. The scheduled worker never requests it. The regular automated suite uses simulated responses and tests the cap without incurring model charges.
+
+
+## Listing questions
+
+After installing the test dependencies, run `node tests/e2e/clarification.mjs` from the repository root. The 12 replays use recorded model responses and assert the prompt and schema digests before each response. Each pair signs out, waits for a question, then one account signs in to answer and signs out before resumption. The harness checks the absence of model spend while waiting, each marketplace scope, both sites’ summaries, separate message and reply fields, private history, duplicate prevention and the lack of trade rooms. No credentials or paid calls are needed. The partner tests exercise the two mobile reply screens, consent, expiration, changes, stale replies, cancellation and the single follow-up.

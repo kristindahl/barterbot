@@ -1,0 +1,93 @@
+{
+  "metadata": {
+    "name": "zoe",
+    "description": "Zoe Martin • Wireless headphones, Electric guitar, 13-inch laptop",
+    "front_man": "zoe"
+  },
+  "llm_config": {
+    "model_name": "openai/gpt-4.1-nano"
+  },
+  "tools": [
+    {
+      "name": "zoe",
+      "function": {
+        "description": "Zoe Martin • Wireless headphones, Electric guitar, 13-inch laptop",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "request": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "request"
+          ]
+        }
+      },
+      "instructions": "Represent Zoe Martin. Return public inventory when asked. Evaluate each barter by the owner’s wishlist, value, and availability. Counter with a feasible time or decline a bad exchange. Never bind the human. Public inventory: {\"owner\": 6, \"name\": \"Zoe Martin\", \"items\": [{\"id\": \"m9\", \"rank\": 5, \"owner\": 6, \"name\": \"Zoe Martin\", \"area\": \"Green Lake\", \"title\": \"Wireless headphones\", \"cat\": \"Electronics\", \"value\": 145, \"want\": \"Furniture\", \"desc\": \"Over-ear noise-canceling headphones with a soft case and USB charging cable. Battery lasts through a full workday.\", \"photos\": [9], \"method\": \"Local pickup\", \"condition\": \"Good\"}, {\"id\": \"m25\", \"rank\": 13, \"owner\": 6, \"name\": \"Zoe Martin\", \"area\": \"Green Lake\", \"title\": \"Electric guitar\", \"cat\": \"Music\", \"value\": 295, \"want\": \"Photography\", \"desc\": \"Set up for light strings with low action. Includes a padded gig bag and a 10-foot instrument cable.\", \"photos\": [25], \"method\": \"Local pickup\", \"condition\": \"Excellent\"}, {\"id\": \"m54\", \"rank\": 21, \"owner\": 6, \"name\": \"Zoe Martin\", \"area\": \"Green Lake\", \"title\": \"13-inch laptop\", \"cat\": \"Electronics\", \"value\": 460, \"want\": \"Furniture\", \"desc\": \"8 GB memory, 256 GB storage and a fresh system install. Small dent in the lid. Includes its charger and a padded sleeve.\", \"photos\": [54], \"method\": \"Local pickup\", \"condition\": \"Good\"}], \"windows\": [\"Saturday morning\", \"Sunday afternoon\", \"Weekday evening\"]}",
+      "tools": []
+    }
+  ],
+  "market": {
+    "owner": 6,
+    "name": "Zoe Martin",
+    "items": [
+      {
+        "id": "m9",
+        "rank": 5,
+        "owner": 6,
+        "name": "Zoe Martin",
+        "area": "Green Lake",
+        "title": "Wireless headphones",
+        "cat": "Electronics",
+        "value": 145,
+        "want": "Furniture",
+        "desc": "Over-ear noise-canceling headphones with a soft case and USB charging cable. Battery lasts through a full workday.",
+        "photos": [
+          9
+        ],
+        "method": "Local pickup",
+        "condition": "Good"
+      },
+      {
+        "id": "m25",
+        "rank": 13,
+        "owner": 6,
+        "name": "Zoe Martin",
+        "area": "Green Lake",
+        "title": "Electric guitar",
+        "cat": "Music",
+        "value": 295,
+        "want": "Photography",
+        "desc": "Set up for light strings with low action. Includes a padded gig bag and a 10-foot instrument cable.",
+        "photos": [
+          25
+        ],
+        "method": "Local pickup",
+        "condition": "Excellent"
+      },
+      {
+        "id": "m54",
+        "rank": 21,
+        "owner": 6,
+        "name": "Zoe Martin",
+        "area": "Green Lake",
+        "title": "13-inch laptop",
+        "cat": "Electronics",
+        "value": 460,
+        "want": "Furniture",
+        "desc": "8 GB memory, 256 GB storage and a fresh system install. Small dent in the lid. Includes its charger and a padded sleeve.",
+        "photos": [
+          54
+        ],
+        "method": "Local pickup",
+        "condition": "Good"
+      }
+    ],
+    "windows": [
+      "Saturday morning",
+      "Sunday afternoon",
+      "Weekday evening"
+    ]
+  }
+}
