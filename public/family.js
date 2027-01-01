@@ -989,7 +989,7 @@ function preferences() {
     <small>Up to 12 items, separated by commas.</small>
     ${check('watch', 'Watch for new listings')}
     ${check('cash', 'Allow cash differences at pickup')}
-    <label id="cash-cap">Maximum to pay or receive ($)<input type="number" name="cap" min="1" max="1000" required value="${a.cap || ''}"></label>
+    <label id="cash-cap">Maximum to pay or receive ($)<input type="number" name="cap" min="1" max="1000" required value="${a.cap || ''}"><small>Agents can suggest the full difference or meet halfway, within both owners’ limits.</small></label>
     <h3>While you’re away</h3>
     ${check('away', 'Negotiate while I’m away')}
     ${awayHelp}

@@ -56,11 +56,15 @@ export async function semantic(data, schema, signal, guestPreview = false) {
     decision:
       best && schema.decision.enum.includes('counter_cash')
         ? 'counter_cash'
-        : !recommend
-          ? 'decline'
-          : conflict
-            ? 'counter'
-            : 'recommend',
+        : best &&
+            schema.decision.enum.includes('counter_split') &&
+            data.counter_split?.cash.startsWith('receive')
+          ? 'counter_split'
+          : !recommend
+            ? 'decline'
+            : conflict
+              ? 'counter'
+              : 'recommend',
     message: !recommend
       ? 'The offer falls short on fit or value.'
       : conflict

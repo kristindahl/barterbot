@@ -1356,11 +1356,12 @@ async function handle(req: Request) {
           'Offline cash permission changed. Try an item-only trade.',
           409,
         )
+      const other = { ...second.p, allowCash: true }
       requireThat(
         a?.cash &&
           b?.cash &&
           Math.abs(delta) <= b.cap &&
-          adjustment(first.p, { ...second.p, allowCash: true }, a) === delta,
+          (adjustment(first.p, other, a) === delta || adjustment(first.p, other, a, true) === delta),
         'Cash terms have changed or exceed an owner’s limit. Try an item-only trade.',
         409,
       )

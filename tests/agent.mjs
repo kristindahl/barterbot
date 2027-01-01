@@ -9,6 +9,7 @@ const origin = 'https://market.example'
 const other = 'https://peer.example'
 globalThis.location = new URL(origin)
 globalThis.sessionStorage = { getItem: () => JSON.stringify({ token: 'test-session' }) }
+let splitOffer = false
 let allow = false,
   invalid = false,
   peerCalls = 0,
@@ -60,7 +61,9 @@ globalThis.fetch = async (url, options = {}) => {
                 purpose: 'working while standing',
                 fit: rejectItem ? 'unrelated' : 'requested',
                 decision: data.differenceAtPickup
-                  ? 'counter_cash'
+                  ? splitOffer
+                    ? 'counter_split'
+                    : 'counter_cash'
                   : data.availableTimes.includes(data.proposedTime)
                     ? 'recommend'
                     : 'counter',
@@ -170,7 +173,11 @@ assert.equal(loop.round, 2)
 assert.equal(loop.adjustment, 0)
 assert.equal(loop.window, windows[1])
 assert.ok(savedEvents.some((e) => e.decision === 'counter'))
-assert.ok(savedEvents.some((e) => e.text?.includes('That time works for me too')))
+assert.ok(
+  savedEvents.some(
+    (e) => e.text?.toLowerCase().includes(windows[1].toLowerCase()) && e.text?.includes('works'),
+  ),
+)
 assert.doesNotMatch(JSON.stringify(savedEvents), /see you then/i)
 assert.ok(trace.events.some((e) => e.action === 'preferences' && e.status === 'succeeded'))
 assert.doesNotMatch(JSON.stringify(prompts), /private phrase|test-session|373|["']floor["']/)
@@ -201,13 +208,18 @@ assert.equal(
   'better',
 )
 assert.doesNotMatch(JSON.stringify([prompts, trace.events]), /private-month|preferRated|reputation|4\.731946/)
-// Only a direct, mutual opt-in can counter for the exact difference.
+// Direct swaps can request full value or meet in the middle.
 const cheap = { ...desk, value: 320, floor: 260 }
 const higher = { ...coffee, want: 'Desk', hours: 'Flexible' }
 const bid = await run(cheap, { ...prefs, market: [higher] })
 assert.equal(bid.adjustment, 30)
 assert.equal(bid.round, 2)
 assert(savedEvents.some((e) => e.terms?.includes('Requests $30')))
+splitOffer = true
+const partial = await run(cheap, { ...prefs, market: [higher] })
+assert.equal(partial.adjustment, 15)
+assert(savedEvents.some((e) => e.terms?.includes('Requests $15')))
+splitOffer = false
 assert.equal((await run(cheap, { ...prefs, market: [{ ...higher, allowCash: false }] })).adjustment, 0)
 rejectRevision = true
 assert.equal(await run(cheap, { ...prefs, market: [higher] }), null)

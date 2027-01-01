@@ -283,13 +283,17 @@ assert.equal(history.snapshot[0].floor, undefined)
 assert.throws(() => outcome(job, candidate.entries, [turns[0]]))
 assert.throws(() => outcome(job, candidate.entries, [turns[0], turns[2]]))
 assert.equal(outcome(job, candidate.entries, [{ ...turns[0], action: 'decline' }]).status, 'No match')
-// Only the exact signed gap is possible. The lower valued item travels with cash.
+// Full and midpoint amounts require both owners’ limits and floors. The lower valued item travels with cash.
 const pair = structuredClone(candidate.entries)
 const [one, two] = pair
 one.p.value = 140
 for (const { m } of pair) Object.assign(m.profile.agent, { cash: true, cap: 40, awayCash: true })
 const cashPacket = () => packet({ entries: pair, slots: [afternoon] }, job)
 assert.equal(cashPacket().gap, -40)
+assert.equal(cashPacket().split, -20)
+assert.equal(matching.midpoint(5), 3)
+assert.equal(matching.midpoint(-5), -3)
+assert.equal(matching.midpoint(1), 0)
 assert.doesNotMatch(JSON.stringify(cashPacket()), /cap|floor|awayCash/)
 const yes = [
   { ...turns[0], slot: afternoon, adjustment: -40 },
@@ -358,7 +362,40 @@ delete two.m.profile.agent.memory
 one.m.profile.agent.memory = { skip: [], less: [], below: 1 }
 assert.equal(cashPacket().gap, -40)
 delete one.m.profile.agent.memory
+const revised = await negotiate(cashPacket(), null, undefined, async ({ messages, response_format }) => {
+  const data = JSON.parse(messages[1].content)
+  const stage = data.turns.length
+  const action = ['offer_cash', 'counter_split', 'recommend'][stage]
+  assert(response_format.json_schema.schema.properties.action.enum.includes(action))
+  if (stage === 2) {
+    assert.equal(data.cashAtPickup, 'I receive $20')
+    assert.equal(data.turns[1].terms, 'receive $20')
+  }
+  return { fit: 'requested', action, slot: stage ? afternoon : morning, basis: 'condition' }
+})
+const shared = outcome(job, pair, revised)
+assert.equal(shared.adjustment, -20)
+assert.match(shared.log[2].text, /Sunday afternoon/)
+assert.match(shared.log[2].text, /\$20/)
+assert.doesNotMatch(shared.log[2].text, /even swap|covers the gap|condition/)
+for (const invalid of [-21, -19, 20, 41, 1.5, '-20']) {
+  assert.throws(() =>
+    outcome(
+      job,
+      pair,
+      revised.map((t, i) => (i ? { ...t, adjustment: invalid } : t)),
+    ),
+  )
+}
+two.m.profile.agent.cap = 25
+assert.equal(cashPacket().gap, undefined)
+assert.equal(cashPacket().split, -20)
+two.m.profile.agent.cap = 19
+assert.equal(cashPacket().split, undefined)
+two.m.profile.agent.cap = 40
 one.p.floor = 125
+assert.equal(cashPacket().split, undefined)
+assert.throws(() => outcome(job, pair, revised))
 assert.equal(cashPacket().swapAllowed, false)
 assert.throws(() => outcome(job, pair, removed))
 assert.equal(outcome(job, pair, yes).status, 'Review')
@@ -773,6 +810,11 @@ console.log('Passed identical decision inputs across voices, distinct dialogue a
 // Explicit requirements override affinity and model similarity, including when
 // another requirement did match. Unknown data must not become a positive claim.
 const constraints = [
+  ['Baby clothes in size 3T', { title: 'Baby clothes', size: '3–6 months' }, 'conflict'],
+  ['Clothes for 18 months', { title: 'Dresses', size: '4T' }, 'conflict'],
+  ['Baby clothes size 3T', { title: 'Baby clothes', size: '3–6M' }, 'conflict'],
+  ['Baby clothes size 2T', { title: 'Baby clothes', size: '24 months' }, 'unconfirmed'],
+  ['Baby clothes size 3T', { title: 'Baby clothes' }, 'unconfirmed'],
   ['Winter coat size 4T', { title: 'Winter coat', size: '3T–5T' }, 'verified'],
   ['Winter coat size 4T', { title: 'Winter coat 4T', size: '3T' }, 'conflict'],
   ['Shirt size M', { title: 'Shirt', size: 'Medium' }, 'verified'],
@@ -817,3 +859,42 @@ assert.equal(
   matching.requirementCheck('Bins 30 x 20 cm', { title: 'Bins', desc: '300 × 200 mm' }).measurements,
   '30 cm × 20 cm',
 )
+
+const infant = { title: 'Baby clothes', size: '3–6 months' }
+const conflict3T = matching.requirementCheck('Baby clothes in size 3T', infant)
+assert.match(
+  matching.requirementPass('Baby clothes in size 3T', conflict3T, 'Friendly', infant.size),
+  /3–6 months.*3T/,
+)
+const changedMind = matching.explainTurn(
+  [
+    { listing: { title: 'Chair', value: 40 }, wants: 'Desk' },
+    { listing: { title: 'Desk', value: 40 }, wants: 'Chair' },
+  ],
+  [
+    { action: 'offer', slot: morning },
+    { action: 'counter', slot: afternoon },
+    { action: 'decline', slot: afternoon, fit: 'requested' },
+  ],
+  2,
+)
+assert.match(changedMind, /Sunday afternoon/)
+for (const [action, lastAmount] of [
+  ['recommend', 15],
+  ['counter_cash', 30],
+]) {
+  const result = await negotiate(
+    { ...trial, split: 15 },
+    null,
+    undefined,
+    async ({ messages, response_format }) => {
+      const data = JSON.parse(messages[1].content)
+      const stage = data.turns.length
+      const next = ['offer_split', action, 'recommend'][stage]
+      assert(response_format.json_schema.schema.properties.action.enum.includes(next))
+      if (stage === 1) assert.deepEqual(data.priorNet, { net: 'short $15', cash: 'receive $15' })
+      return { action: next, fit: 'requested', slot: morning, basis: 'value' }
+    },
+  )
+  assert.equal(result.at(-1).adjustment, lastAmount)
+}

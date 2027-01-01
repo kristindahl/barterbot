@@ -20,10 +20,16 @@ const styles = {
   Flexible: 'Consider useful substitutes and modest value differences.',
   Balanced: 'Weigh usefulness, condition and the value difference.',
 }
-function negotiationStep(i, last, slots, openingSlots, gap, swapAllowed) {
+function negotiationStep(i, last, slots, openingSlots, gap, swapAllowed, split) {
+  const difference = gap || split || 0
   if (!i)
     return {
-      actions: [...(swapAllowed && gap >= 0 ? ['offer'] : []), ...(gap ? ['offer_cash'] : []), 'decline'],
+      actions: [
+        ...(swapAllowed && difference >= 0 ? ['offer'] : []),
+        ...(gap ? ['offer_cash'] : []),
+        ...(split ? ['offer_split'] : []),
+        'decline',
+      ],
       choices: openingSlots,
       instruction: 'Open with a specific swap and one of your times, or walk away.',
     }
@@ -31,14 +37,20 @@ function negotiationStep(i, last, slots, openingSlots, gap, swapAllowed) {
   const actions = [conflict ? 'counter' : 'recommend', 'decline']
   // Seek the authorized difference before giving up value. The paying side can
   // still counter without money and the owner can review a final concession.
-  if (i === 1 && gap > 0 && !last.adjustment) {
+  if (i === 1 && difference > 0 && !last.adjustment) {
     return {
-      actions: ['counter_cash', 'decline'],
+      actions: [...(gap ? ['counter_cash'] : []), ...(split ? ['counter_split'] : []), 'decline'],
       choices: conflict ? slots : [last.slot],
-      instruction: evaluateCounter,
+      instruction: split
+        ? 'A good match deserves a counter. Choose a fair payment for your owner.'
+        : evaluateCounter,
     }
   }
-  if (i === 1 && gap < 0 && last.adjustment && swapAllowed) actions.push('counter_swap')
+  if (i === 1 && gap > 0 && split && last.adjustment === split) actions.push('counter_cash')
+  if (i === 1 && difference < 0 && last.adjustment) {
+    if (split && split !== last.adjustment) actions.push('counter_split')
+    if (swapAllowed) actions.push('counter_swap')
+  }
   return {
     actions,
     choices: conflict ? slots : [last.slot],
@@ -79,7 +91,7 @@ export async function negotiate(work, oidc, meter = { cost: 0 }, infer = gateway
       actions,
       choices: permitted,
       instruction,
-    } = negotiationStep(i, last, slots, openingSlots, gap, swapAllowed)
+    } = negotiationStep(i, last, slots, openingSlots, gap, swapAllowed, work.split)
     if (
       work.little &&
       !(await market('away', { action: 'partnerTurn', job: work.job, little: true })).allowed
@@ -91,10 +103,18 @@ export async function negotiate(work, oidc, meter = { cost: 0 }, infer = gateway
     const me = seats[i % 2],
       catalogItem = seats[1 - (i % 2)].listing,
       incoming = me.requirement?.confirmed ? { ...catalogItem, ...me.requirement.confirmed } : catalogItem
-    const cashAtPickup = (i % 2 ? -gap : gap) > 0 ? 'I add $' + Math.abs(gap) : 'I receive $' + Math.abs(gap)
+    const quote = last?.adjustment || (i < 2 ? gap : 0)
+    const cashAtPickup =
+      (i % 2 ? -quote : quote) > 0 ? 'I add $' + Math.abs(quote) : 'I receive $' + Math.abs(quote)
     const sign = i % 2 ? -1 : 1
     const change = (action) =>
-      action.endsWith('_cash') ? gap : ['recommend', 'counter'].includes(action) ? last.adjustment || 0 : 0
+      action.endsWith('_split')
+        ? work.split
+        : action.endsWith('_cash')
+          ? gap
+          : ['recommend', 'counter'].includes(action)
+            ? last.adjustment || 0
+            : 0
     const choicesForOwner = Object.fromEntries(
       actions
         .filter((a) => a !== 'decline')
@@ -115,8 +135,13 @@ export async function negotiate(work, oidc, meter = { cost: 0 }, infer = gateway
           'Only then consider myOptions. Net even means fully compensated. Favor a fair match for owner review. Never trade for an unrelated item.',
           styles[me.style] || styles.Balanced,
           instruction,
-          !last && gap
-            ? 'When ahead, try an item swap first. When short, request the permitted difference. offer_cash uses cashAtPickup.'
+          !last && work.split && !gap
+            ? 'offer_split covers part of the difference. When ahead try a swap first.'
+            : !last && gap
+              ? 'When ahead, try an item swap first. When short, ask for a payment. offer_cash covers the full gap.'
+              : '',
+          actions.includes('offer_split')
+            ? 'offer_split shares the gap. Consider it for a close fit, especially if Flexible.'
             : '',
           last?.adjustment
             ? 'recommend keeps the proposed difference. counter changes time only. counter_swap removes cash.'
@@ -128,11 +153,12 @@ export async function negotiate(work, oidc, meter = { cost: 0 }, infer = gateway
               shared +
               ' instead.'
             : i === 2
-              ? 'Respond to the change. If the revised terms work, recommend them for review.'
+              ? 'Respond to the change. You already chose the item. This time fits both schedules. Recommend if only pickup changed. For a cash change, evaluate the revised net.'
               : '',
           evaluateTrade,
-          cashRequest
-            ? 'counter_cash restores full value for both. The missing payment is resolved by this move.'
+          cashRequest ? 'counter_cash requests the whole gap rather than the opening amount.' : '',
+          actions.includes('counter_split')
+            ? 'counter_split meets halfway. For a requested item, prefer this compromise if Flexible or Balanced. Firm owners should defend full value. Use the amounts in myOptions.'
             : '',
           'A recommendation is a draft for human review. Return a decision and its basis only.',
         ]
@@ -152,13 +178,19 @@ export async function negotiate(work, oidc, meter = { cost: 0 }, infer = gateway
           ...(last
             ? { priorNet: economics(me.listing.value, incoming.value, sign * (last.adjustment || 0)) }
             : {}),
-          ...(gap ? { cashAtPickup } : {}),
+          ...(quote ? { cashAtPickup } : {}),
           ...(cashRequest ? { revisedExchange: choicesForOwner.counter_cash } : {}),
           turns: turns.map((t, j) => ({
             speaker: i % 2 === j % 2 ? 'me' : 'them',
             action: t.action,
             slot: t.slot,
-            ...(gap ? { terms: t.adjustment ? cashAtPickup : 'items only' } : {}),
+            ...(gap || work.split
+              ? {
+                  terms: t.adjustment
+                    ? economics(me.listing.value, incoming.value, sign * t.adjustment).cash
+                    : 'items only',
+                }
+              : {}),
           })),
           possibleTimes: choices,
           ...(timeChange ? { availableToBoth: choices, changeFrom: last.slot } : {}),
@@ -185,11 +217,13 @@ export async function negotiate(work, oidc, meter = { cost: 0 }, infer = gateway
             action: {
               type: 'string',
               enum: actions,
-              description: timeChange
-                ? 'A shared time is available. Counter if the item fits.'
-                : cashRequest
-                  ? 'Request the gap for a good fit.'
-                  : 'Recommend means worthwhile for review only. Decline a mismatch.',
+              description: actions.includes('counter_split')
+                ? 'Balance fair value and a workable compromise.'
+                : timeChange
+                  ? 'A shared time is available. Counter if the item fits.'
+                  : cashRequest
+                    ? 'Request the gap for a good fit.'
+                    : 'Recommend means worthwhile for review only. Decline a mismatch.',
             },
             slot: {
               type: 'string',

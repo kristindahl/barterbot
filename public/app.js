@@ -483,7 +483,7 @@ function agentSettings() {
     ${check('loops', 'Look for three-way trades', u.loops)}
     ${check('services', 'Consider services and lessons', u.services)}
     ${check('cash', 'Allow cash adjustments', a.cash)}
-    <div id="adjust-cap" ${!a.cash ? 'hidden' : ''}>${field('cap', 'Maximum difference ($)', a.cap || '', 'type="number" required min="1" max="1000" ' + (!a.cash ? 'disabled' : ''))}<small>For local item swaps only. This limit applies whether you pay or receive cash at pickup. Both owners must allow the full difference in listed values.</small>
+    <div id="adjust-cap" ${!a.cash ? 'hidden' : ''}>${field('cap', 'Maximum difference ($)', a.cap || '', 'type="number" required min="1" max="1000" ' + (!a.cash ? 'disabled' : ''))}<small>For local item swaps only. This limit applies whether you pay or receive cash at pickup. Agents can suggest the full difference or meet halfway, within both owners’ limits.</small>
     <div id="away-cash" ${a.away && a.cash ? '' : 'hidden'}>${check('awayCash', 'Allow cash differences while I’m away', a.awayCash)}<small>Both owners must enable this separately. The same limit applies. You can change or decline a draft before sending it.</small></div></div>
     <small>Other agents can see your style, voice and whether you allow cash. Your agent name, wishlist, minimums and cash limit stay private. You review each deal.</small>
     ${submit('Save settings')}</form>`,

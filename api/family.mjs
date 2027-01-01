@@ -1,4 +1,6 @@
 // Read-only inventory for the published family-swap/1 extension.
+// Keep this standalone catalog endpoint independent of the browser bundle.
+const midpoint = (gap) => Math.sign(gap) * Math.ceil(Math.abs(gap) / 2)
 const site = 'barterbot'
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store')
@@ -43,21 +45,24 @@ export default async function handler(req, res) {
     .map((p) => Object.fromEntries(fields.map((k) => [k, p[k]])))
   if (review) {
     const listing = items.find((p) => p.id === id)
-    if (!listing || (receive && (!listing.allowCash || listing.value !== value + receive)))
+    if (
+      !listing ||
+      (receive &&
+        (!listing.allowCash ||
+          (listing.value - value !== receive && midpoint(listing.value - value) !== receive)))
+    )
       return res.status(409).end()
     const available = times.includes(listing.hours) ? [listing.hours] : times
     const canMeet = slot === null || available.includes(slot)
     // A public, stateless quote. The caller enforces both owners' private policies.
-    return res
-      .status(200)
-      .json({
-        site,
-        protocol,
-        listing,
-        net: value + receive - listing.value,
-        times: slot && canMeet ? [slot] : available,
-        canMeet,
-      })
+    return res.status(200).json({
+      site,
+      protocol,
+      listing,
+      net: value + receive - listing.value,
+      times: slot && canMeet ? [slot] : available,
+      canMeet,
+    })
   }
   res.status(200).json({ site, protocol: 'family-swap/1', items })
 }

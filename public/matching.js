@@ -107,10 +107,11 @@ export function skipSuggestion(agent, item) {
 export function feedbackPenalty(agent, item) {
   return (agent?.memory?.less?.includes(item.cat) ? 3 : 0) - (preferenceFor(agent, item)?.prefer ? 2 : 0)
 }
-export function suggestedAdjustment(me, other, agent, peer) {
-  const delta = adjustment(me, other, agent)
+export function suggestedAdjustment(me, other, agent, peer, split = false) {
+  const delta = adjustment(me, other, agent, split)
   const below = (delta > 0 ? agent : peer)?.memory?.below
-  return below && Math.abs(delta) >= below ? 0 : delta
+  // A learned rejection of this gap also suppresses a smaller retry.
+  return below && Math.abs(other.value - me.value) >= below ? 0 : delta
 }
 export function eligible(me, roster, target, prefs) {
   const local = roster.filter(
@@ -123,7 +124,12 @@ export function eligible(me, roster, target, prefs) {
   const incoming = local.filter(
     (p) =>
       (target ? p.id === target : !skipSuggestion(prefs.agent, p)) &&
-      p.value - Math.min(0, suggestedAdjustment(me, p, prefs.agent)) >= me.floor &&
+      p.value -
+        Math.min(
+          0,
+          suggestedAdjustment(me, p, prefs.agent) || suggestedAdjustment(me, p, prefs.agent, null, true),
+        ) >=
+        me.floor &&
       (prefs.services || !service(p)),
   )
   return { local, incoming: rankOffers(me, incoming, prefs) }
@@ -141,15 +147,20 @@ export const defaultsForAgent = () => ({
   cash: false,
   cap: 0,
 })
-// Positive means the initiating owner pays at pickup. Only the value gap can be proposed.
-export function adjustment(me, other, agent) {
+// Use a public price point so a private cap never becomes the offer.
+// Round an odd dollar toward the owner of the more valuable listing.
+export function midpoint(gap) {
+  return Math.abs(gap) >= 2 ? Math.sign(gap) * Math.ceil(Math.abs(gap) / 2) : 0
+}
+// Positive means the initiating owner pays at pickup.
+export function adjustment(me, other, agent, split = false) {
   if (
     !agent?.cash ||
     !other.allowCash ||
     [me, other].some((p) => service(p) || p.method === 'Remote' || p.mode === 'Cash only')
   )
     return 0
-  const delta = other.value - me.value
+  const delta = split ? midpoint(other.value - me.value) : other.value - me.value
   return Math.abs(delta) <= agent.cap ? delta : 0
 }
 export function watchTerm(p, terms = []) {
@@ -353,26 +364,52 @@ export function requirementCheck(request, item) {
   const record = (field, ok) =>
     checks.push({ field, state: ok == null ? states.unknown : ok ? states.yes : states.no })
   const need = sizes(want)
-  if (need.length) {
-    const sources = [sizes(title), sizes('size ' + size), sizes(desc)].filter((x) => x.length)
-    record('size', sources.length ? sources.every((group) => group.some((v) => need.includes(v))) : null)
-  }
+  const sources = [sizes(title), sizes('size ' + size), sizes(desc)].filter((x) => x.length)
   const ageText = (value) =>
     value
       .replace(/\b(\d{1,2})\s*-\s*(\d{1,2})m\b/g, '$1-$2 months')
       .replace(/\b(\d{1,2})m\b(?=\s*(?:clothes|onesies?|romper|bodysuits?|sleepers?|pajamas?))/g, '$1 months')
   const age = interval(ageText(want))
+  const intervals = [
+    interval(
+      ageText(size)
+        .replace(/^(\d+)m$/, '$1 months')
+        .replace(/^(\d+)\+$/, 'ages $1+'),
+    ),
+    interval(ageText(title)),
+    interval(ageText(desc)),
+  ].filter(Boolean)
+  // A toddler label isn't a promise of fit. Only reject clearly separated
+  // clothing bands. A nearby age or a toy age rating cannot verify a size.
+  const toddler = (labels) => labels.filter((x) => /^\d+t$/.test(x)).map((x) => parseInt(x, 10))
+  const apart = (labels, ranges) =>
+    labels.length && ranges.some(([lo, hi]) => labels.every((y) => hi < y * 12 - 6 || lo > y * 12 + 12))
+  const clothing =
+    item.kind === 'Clothes' ||
+    /\b(clothes|clothing|onesies?|bodysuits?|rompers?|outfits?|pants|shirts?|jackets?|dresses|dress|coats?|pajamas|sweaters?|sleepers?)\b/.test(
+      want + ' ' + title,
+    )
+  if (need.length) {
+    const incompatible = clothing && toddler(need).length === need.length && apart(toddler(need), intervals)
+    record(
+      'size',
+      incompatible
+        ? false
+        : sources.length
+          ? sources.every((group) => group.some((v) => need.includes(v)))
+          : null,
+    )
+  }
   if (age) {
-    const intervals = [
-      interval(
-        ageText(size)
-          .replace(/^(\d+)m$/, '$1 months')
-          .replace(/^(\d+)\+$/, 'ages $1+'),
-      ),
-      interval(ageText(title)),
-      interval(ageText(desc)),
-    ].filter(Boolean)
-    record('age range', intervals.length ? intervals.every(([lo, hi]) => lo <= age[0] && hi >= age[1]) : null)
+    const incompatible = clothing && apart(toddler(sources.flat()), [age])
+    record(
+      'age range',
+      incompatible
+        ? false
+        : intervals.length
+          ? intervals.every(([lo, hi]) => lo <= age[0] && hi >= age[1])
+          : null,
+    )
   }
   const dims = dimensions(ageText(want))
   if (dims.length) {
@@ -471,14 +508,21 @@ export function requirementHint(check) {
     ' Decline for an unmet requirement regardless of price. Choose unrelated and requirement.'
   )
 }
-export function requirementPass(want, check, voice) {
+export function requirementPass(want, check, voice, size) {
   const why =
     check.field === 'dimensions' && check.state === 'conflict'
       ? 'The dimensions don’t match'
       : check.state === 'conflict'
         ? 'The ' + check.field + ' doesn’t match'
         : 'I can’t confirm the ' + check.field
-  const reason = why + ' for “' + want + '”.'
+  const labeled =
+    check.state === 'conflict' &&
+    ['size', 'age range'].includes(check.field) &&
+    typeof size === 'string' &&
+    /^\d{1,2}(?:[–-]\d{1,2})?\s*(?:T|M|months?|years?)$/i.test(size)
+  const reason = labeled
+    ? 'The label says ' + size + ', and I need “' + want + '”.'
+    : why + ' for “' + want + '”.'
   return wording(
     voice,
     'Thanks for checking! ' + reason + ' I’ll pass.',
@@ -554,7 +598,7 @@ export const basisSchema = {
 export const evaluateTrade =
   'Judge the incoming item by its use. Synonyms and a useful substitute can work. Check explicit requirements such as size, not just shared words. A different use or conflicting requirement means unrelated and decline. Do not invent preferences or missing facts.'
 export const evaluateCounter =
-  'Evaluate the revised exchange, not the short opening. The other person can add the listed difference, making this an even trade. If the incoming item fits, choose counter_cash and a workable time. Decline only for an independent problem with the item or terms. Never discard a match just because the opening lacked cash.'
+  'Evaluate the revised exchange. For a suitable item, counter with a permitted payment and a workable time. Decline for an independent problem with the item or terms.'
 
 // Compatibility exports for earlier browser bundles. New negotiations never
 // pass a personality, or accept free text, in a decision request.
@@ -789,6 +833,7 @@ export function bargainingLine({
   give,
   get,
   changedTime = false,
+  responding = false,
   pay = 0,
   shortfall = 0,
   fit,
@@ -825,6 +870,22 @@ export function bargainingLine({
       'Would you trade ' + incoming + ' in a three-way swap?',
       'Could we bring in a third person to make a swap for ' + incoming + ' work?',
     )
+  if (responding && move === 'decline') {
+    const terms = pay ? ' with $' + Math.abs(pay) + (pay > 0 ? ' from me' : ' from you') : ''
+    return say(
+      'Thanks for suggesting ' + when + '. I think I’ll keep ' + outgoing + ' after all.',
+      'I’ll pass on meeting ' + meeting + ' for this swap' + terms + '.',
+      'I appreciate the offer to meet ' + meeting + '. I’d still rather keep ' + outgoing + '.',
+    )
+  }
+  if (responding && ['recommend', 'revise'].includes(move)) {
+    const payment = pay > 0 ? 'I can add $' + pay : pay < 0 ? 'You’d add $' + -pay : 'Just the items'
+    return say(
+      'Thanks, ' + when + ' works for me! ' + payment + ' at pickup.',
+      when[0].toUpperCase() + when.slice(1) + ' works. ' + payment + ' at pickup.',
+      'We can make ' + when + ' work. ' + payment + ' when we meet.',
+    )
+  }
   const even = shortfall === 0
   const conditionText =
     typeof condition === 'string' && /^(excellent|good|like new|new|fair)$/i.test(condition)
@@ -905,6 +966,30 @@ export function bargainingLine({
     )
   if (pay) {
     const amount = Math.abs(pay)
+    if (move === 'counter_split' || (!even && ['offer', 'recommend', 'revise'].includes(move))) {
+      const share = pay > 0 ? 'I add $' + amount : 'you add $' + amount
+      if (move === 'recommend' || move === 'revise')
+        return say(
+          'Thanks! That works for me if ' + share + ' at pickup.',
+          'That works if ' + share + '.',
+          'I’m happy to split the difference if ' + share + ' at pickup.',
+        )
+      if (move === 'offer')
+        return say(
+          'Would you swap ' + incoming + ' for ' + outgoing + ' if ' + share + ' at pickup?',
+          outgoing + ' for ' + incoming + ' if ' + share + '?',
+          'Could we trade ' + outgoing + ' for ' + incoming + ' and meet halfway if ' + share + '?',
+        )
+      return (
+        say(
+          'How about we meet in the middle? What if ' + share + '?',
+          'Split the difference if ' + share + '?',
+          'Could we split the difference? How about ' +
+            (pay > 0 ? '$' + amount + ' from me' : '$' + amount + ' from you') +
+            '?',
+        ) + time
+      )
+    }
     if (move === 'offer' || move === 'counter_cash') {
       return (
         (pay > 0
@@ -973,7 +1058,7 @@ export function explainTurn(seats, turns, index) {
     other = seats[1 - actor].listing
   const check = me.requirement || requirementCheck(me.wants, other)
   if (t.action === 'decline' && check && check.state !== 'verified')
-    return requirementPass(me.wants, check, me.voice)
+    return requirementPass(me.wants, check, me.voice, other.size)
   const pay = (actor ? -1 : 1) * ((t.action === 'decline' ? previous : t)?.adjustment || 0)
   const changed = t.action === 'counter' && (previous.adjustment || 0) !== (t.adjustment || 0)
   return bargainingLine({
@@ -981,7 +1066,17 @@ export function explainTurn(seats, turns, index) {
     basis: basisSchema.enum.includes(t.basis) ? t.basis : undefined,
     condition: other.condition,
     slot: t.slot,
-    move: t.action === 'accept' ? 'recommend' : changed ? (pay ? 'counter_cash' : 'counter_swap') : t.action,
+    responding: previous?.action === 'counter' && t.slot !== turns[0].slot,
+    move:
+      t.action === 'accept'
+        ? 'recommend'
+        : changed
+          ? !pay
+            ? 'counter_swap'
+            : me.listing.value + pay === other.value
+              ? 'counter_cash'
+              : 'counter_split'
+          : t.action,
     changedTime: t.action === 'counter' && t.slot !== previous.slot,
     fit: t.fit,
     want: me.wants,

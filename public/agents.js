@@ -106,9 +106,11 @@ export async function inspect(raw, probe = false) {
   if (probe && url.href === referenceURL) {
     const names = ['agent-manifest.json', 'golden_basic.network.json', 'links.json']
     engine.readPeer = approveFiles(
-      names.map(name => new URL(name, url)),
+      names.map((name) => new URL(name, url)),
       'Run Cognizant’s Golden Basic sample once?\nLoad three public files from ' +
-        new URL('.', url).href + '\n' + names.join(', ') +
+        new URL('.', url).href +
+        '\n' +
+        names.join(', ') +
         '\nNo credentials, model requests or trade offers.',
     )
   }
@@ -437,6 +439,7 @@ export async function negotiate(me, target, prefs, update, signal) {
             const listing = member.items.find((p) => p.id === terms.give)
             if (!listing) throw Error('Unknown listing.')
             const fits = member.windows.includes(terms.window)
+            const split = terms.split || 0
             const requirement = requirementCheck(listing.want, fullItem(terms.receive))
             const decision = await infer(
               call,
@@ -449,16 +452,19 @@ export async function negotiate(me, target, prefs, update, signal) {
                     ? 'The time fits. '
                     : 'The time fits. Recommend only if worthwhile, otherwise decline. '
                   : 'The proposed time is unavailable. Counter with an available time for a good fit or decline a bad fit. ') +
-                (terms.askGap
-                  ? 'If the item fits but the value falls short, choose counter_cash to request the listed difference at pickup. ' +
-                    (!fits ? 'Also change the time. ' : '')
-                  : '') +
+                (split
+                  ? 'counter_split proposes sharing the difference. Favor this compromise for a good fit if Flexible or Balanced. Firm owners favor full value. '
+                  : terms.askGap
+                    ? 'If the item fits but the value falls short, choose counter_cash to request the listed difference at pickup. ' +
+                      (!fits ? 'Also change the time. ' : '')
+                    : '') +
                 (terms.round > 1 ? 'This is the final revision. Assess the new terms.' : ''),
               {
                 myRequest: listing.want,
                 ...(requirement ? { requirement } : {}),
                 givingUp: listing.title,
                 ...(terms.askGap ? { differenceAtPickup: terms.askGap } : {}),
+                ...(split ? { counter_split: economics(listing.value, terms.receive.value, -split) } : {}),
                 ...(terms.round === 2 ? { previousTime: terms.previousTime } : {}),
                 offeredToMe: terms.receive.title,
                 kind: terms.receive.kind,
@@ -487,8 +493,9 @@ export async function negotiate(me, target, prefs, update, signal) {
               {
                 fit: fitChoice,
                 decision: choice(
-                  ...(terms.askGap
-                    ? ['counter_cash', 'decline']
+                  ...(split ? ['counter_split'] : []),
+                  ...(terms.askGap || split > 0
+                    ? [...(terms.askGap ? ['counter_cash'] : []), 'decline']
                     : fits
                       ? ['recommend', 'decline']
                       : ['counter', 'decline']),
@@ -502,7 +509,7 @@ export async function negotiate(me, target, prefs, update, signal) {
               (decision.decision === 'decline' || (await fitsRequest(listing.want, terms.receive)))
             if (requirement && requirement.state !== 'verified') {
               decision.decision = 'decline'
-              decision.message = requirementPass(listing.want, requirement, listing.voice)
+              decision.message = requirementPass(listing.want, requirement, listing.voice, terms.receive.size)
             } else if (!matches) {
               decision.decision = 'decline'
               decision.message = mismatch(listing.want, terms.receive.title, listing.voice)
@@ -516,7 +523,13 @@ export async function negotiate(me, target, prefs, update, signal) {
                 fit: decision.fit,
                 kind: terms.receive.kind,
                 size: terms.receive.size,
-                pay: decision.decision === 'counter_cash' ? -terms.askGap : -terms.receiveCash,
+                responding: terms.round > 1 && terms.previousTime !== terms.window,
+                pay:
+                  decision.decision === 'counter_split'
+                    ? -split
+                    : decision.decision === 'counter_cash'
+                      ? -terms.askGap
+                      : -terms.receiveCash,
                 shortfall: listing.value - terms.receive.value - terms.receiveCash,
                 give: listing.title,
                 get: terms.receive.title,
@@ -541,6 +554,7 @@ export async function negotiate(me, target, prefs, update, signal) {
     round = 0,
     delta = 0,
     possibleGap = 0,
+    splitGap = 0,
     openingTime,
     common
   const offerTerms = () =>
@@ -556,6 +570,7 @@ export async function negotiate(me, target, prefs, update, signal) {
         give: p.id,
         receive: brief(deal[j - 1]),
         receiveCash: delta,
+        ...(round === 1 && deal.length === 2 && splitGap ? { split: splitGap } : {}),
         askGap: round === 1 && deal.length === 2 ? possibleGap : 0,
         previousTime: openingTime,
         round,
@@ -668,7 +683,9 @@ export async function negotiate(me, target, prefs, update, signal) {
         })
         if (!last) return answer(null)
       }
-      const cashGap = suggestedAdjustment(me, last, agent)
+      const full = suggestedAdjustment(me, last, agent)
+      const half = suggestedAdjustment(me, last, agent, null, true)
+      const cashGap = full || half
       const bridgeScore = (p) =>
         affinity(p.want, me) + affinity(last.want, p) + ratingBoost(agent, p.reputation)
       const bridges =
@@ -736,7 +753,7 @@ export async function negotiate(me, target, prefs, update, signal) {
       )
       if (requirement && requirement.state !== 'verified') {
         opening.route = 'none'
-        opening.message = requirementPass(me.want, requirement, agent.voice)
+        opening.message = requirementPass(me.want, requirement, agent.voice, last.size)
       } else if (
         opening.fit === 'unrelated' ||
         (opening.route !== 'none' && !(await fitsRequest(me.want, last)))
@@ -764,7 +781,8 @@ export async function negotiate(me, target, prefs, update, signal) {
       window = openingTime = opening.window
       const selected = candidates[Number(opening.route)]
       deal = !selected ? [] : selected === me ? [me, last] : [me, selected, last]
-      possibleGap = selected === me ? Math.max(0, cashGap) : 0
+      possibleGap = selected === me ? Math.max(0, full) : 0
+      splitGap = selected === me && half && last.value - half >= me.floor && (half > 0 || full) ? half : 0
       delta = selected === me ? Math.min(0, cashGap) : 0
       await update({
         route: deal.map((p) => p.id),
@@ -788,16 +806,17 @@ export async function negotiate(me, target, prefs, update, signal) {
     for (const p of deal.slice(1)) {
       const r = replies.find((d) => d.id === p.id && d.owner === p.owner)
       if (!r) throw Error('A required agent did not respond.')
-      const asksCash = r.decision === 'counter_cash'
+      const split = r.decision === 'counter_split'
+      const asksCash = split || r.decision === 'counter_cash'
+      const proposed = split ? splitGap : possibleGap
       const changesTime = r.window !== window
-      if (asksCash && !(round === 1 && deal.length === 2 && possibleGap > 0))
-        throw Error('Invalid cash counter.')
+      if (asksCash && !(round === 1 && deal.length === 2 && proposed)) throw Error('Invalid cash counter.')
       const terms =
         r.decision === 'decline'
           ? ''
           : [
               changesTime ? window + ' → ' + r.window : r.window,
-              asksCash ? 'Requests $' + possibleGap + ' at pickup' : '',
+              asksCash ? (proposed > 0 ? 'Requests $' : 'Offers $') + Math.abs(proposed) + ' at pickup' : '',
             ]
               .filter(Boolean)
               .join(' · ')
@@ -812,15 +831,20 @@ export async function negotiate(me, target, prefs, update, signal) {
           recommend: 'Recommended',
           counter: 'Counteroffer',
           counter_cash: 'Counteroffer',
+          counter_split: 'Counteroffer',
           decline: 'Walked away',
         }[r.decision],
       })
     }
     if (replies.some((r) => r.decision === 'decline'))
       return stop('A member agent walked away. No offer was sent.')
-    const counters = replies.filter((r) => ['counter', 'counter_cash'].includes(r.decision))
+    const counters = replies.filter((r) => ['counter', 'counter_cash', 'counter_split'].includes(r.decision))
     if (counters.length) {
-      const asked = counters.some((r) => r.decision === 'counter_cash') ? possibleGap : delta
+      const asked = counters.some((r) => r.decision === 'counter_split')
+        ? splitGap
+        : counters.some((r) => r.decision === 'counter_cash')
+          ? possibleGap
+          : delta
       const allowed = common.filter((w) => counters.every((c) => c.window === w))
       if (!allowed.length || round >= 2)
         return stop('The proposed handoff falls outside at least one owner’s availability.')
@@ -845,6 +869,7 @@ export async function negotiate(me, target, prefs, update, signal) {
         basis: revision.basis,
         condition: deal.at(-1).condition,
         move: revision.decision,
+        responding: revision.window !== window,
         voice: agent.voice,
         slot: revision.window,
         pay: asked,

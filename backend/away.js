@@ -16,7 +16,7 @@ import {
 } from './matching.js'
 
 // Signed from the initiating owner's perspective. The worker never needs either private cap.
-function cashGap(entries) {
+function cashGap(entries, split = false) {
   const [a, b] = entries.map(({ m }) => m.profile.agent)
   if (
     ![a, b].every(
@@ -30,7 +30,7 @@ function cashGap(entries) {
     )
   )
     return 0
-  const diff = suggestedAdjustment(entries[0].p, { ...entries[1].p, allowCash: true }, a, b)
+  const diff = suggestedAdjustment(entries[0].p, { ...entries[1].p, allowCash: true }, a, b, split)
   return Math.abs(diff) <= b.cap ? diff : 0
 }
 function meetsFloors([{ p: a }, { p: b }], delta) {
@@ -119,7 +119,12 @@ export function pairs(members, held, done, partnerIds = null) {
       if (cross && (!partnerPair([a, b]) || ![a, b].every(({ p }) => partnerIds?.(p)))) continue
       const key = [a.p.id, b.p.id].sort().join('/')
       if (done.has(key) || !eligible(a, b) || !eligible(b, a)) continue
-      if (!meetsFloors([a, b], 0) && !meetsFloors([a, b], cashGap([a, b]))) continue
+      if (
+        !meetsFloors([a, b], 0) &&
+        !meetsFloors([a, b], cashGap([a, b])) &&
+        !meetsFloors([a, b], cashGap([a, b], true))
+      )
+        continue
       const slots = windows.filter((w) => [a, b].every(({ m }) => ['Flexible', w].includes(m.profile.hours)))
       if (!slots.length) continue
       const x = interest(a, b),
@@ -153,13 +158,17 @@ export function pairs(members, held, done, partnerIds = null) {
 }
 export function packet({ entries, slots }, job) {
   const gap = cashGap(entries)
+  const half = cashGap(entries, true)
+  const split = meetsFloors(entries, half) ? half : 0
   return {
     job,
     ...(entries.every(({ p }) => p.site === 'littleagain') ? { little: true } : {}),
     ...(partnerPair(entries)
       ? { networks: entries.map(({ p }) => ({ name: p.site || 'barterbot', id: p.id })) }
       : {}),
-    ...(gap ? { gap, swapAllowed: meetsFloors(entries, 0) } : {}),
+    ...(gap || split ? { swapAllowed: meetsFloors(entries, 0) } : {}),
+    ...(gap ? { gap } : {}),
+    ...(split ? { split } : {}),
     slots,
     openingSlots: windows.filter((w) => ['Flexible', w].includes(entries[0].m.profile.hours)),
     seats: entries.map(({ m, p, clarified }, i) => {
@@ -206,7 +215,10 @@ export function outcome(job, entries, turns) {
     )
       throw Error('Invalid')
     const next = t.adjustment ?? 0
-    if ((next !== 0 && next !== gap) || (t.action === 'decline' ? next !== 0 : !meetsFloors(entries, next)))
+    if (
+      (next !== 0 && next !== gap && next !== cashGap(entries, true)) ||
+      (t.action === 'decline' ? next !== 0 : !meetsFloors(entries, next))
+    )
       throw Error('Cash terms')
     const changedTime = time !== t.slot,
       changedCash = next !== delta
