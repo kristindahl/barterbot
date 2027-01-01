@@ -1278,6 +1278,18 @@ await negotiate({ ...trial, gap: 0, split: 15 }, null, undefined, async ({ messa
     'I’ll pass. I’d rather keep my coffee machine.',
   )
   assert.equal(matching.checkedDialogue('I’ll pass. I’d rather keep my board books.', keep), '')
+  const chair = { ...ctx, want: 'Side table', get: 'Cream upholstered armchair' }
+  for (const reason of ['for my hallway', 'for my office', 'because I moved'])
+    assert.equal(matching.checkedDialogue('I’ll pass. I need a side table ' + reason + '.', chair), '')
+  const brief = 'Thanks, I’ll pass. I need a side table instead.'
+  assert.equal(matching.checkedDialogue(brief, chair), brief)
+  const bundle = { ...keep, give: 'Newborn clothes bundle, 0–3 months' }
+  assert.deepEqual(JSON.parse(matching.declineRequest(bundle).messages[1].content), {
+    keep: 'Newborn clothes bundle',
+  })
+  const keepIt = 'I’ll pass. I’d rather keep the newborn clothes bundle.'
+  assert.equal(matching.checkedDialogue(keepIt, bundle), keepIt)
+  assert.equal(matching.checkedDialogue(keepIt + ' 5 months.', bundle), '')
   const owners = structuredClone(candidate.entries)
   owners[0].p.want = ctx.want
   owners[0].m.profile.agent.voice = 'Direct'
