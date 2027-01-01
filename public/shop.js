@@ -226,7 +226,7 @@ export function storefront({
  ${canHide ? '<label class="demo-filter"><input type="checkbox" name="hideDemo" aria-controls="cards"> Hide demo listings</label>' : ''}
  <div class="options">
  <label>${icon('Sort')}<select aria-label="Sort listings" id="order"><option value="">Sort by</option><option value="near">Nearest first</option><option value="lo">Value ↑</option><option value="hi">Value ↓</option><option value="az">Name A–Z</option></select>${icon('Down')}</label></div></div>
- <p class="demo-guide" hidden>Listings marked <b>Demo</b> are for practice. <a href="#how">See how agents trade across both sites →</a></p><div id="cards"></div></section>`
+ <div id="cards"></div></section>`
   q('#order').value = sort
   const input = q('.search input')
   const demoFilter = q('.demo-filter input')
@@ -304,7 +304,6 @@ export function storefront({
             ? a.title.localeCompare(b.title)
             : (sort === 'lo' ? 1 : -1) * (a.value - b.value),
       )
-    q('.demo-guide').hidden = !!u || !results.some(isDemo)
     q('#total').textContent = results.length
     q('#filters').innerHTML = ['All', ...kinds]
       .map(

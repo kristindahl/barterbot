@@ -422,9 +422,6 @@ function explore() {
         : '') +
     `<div class="heading"><h2>${f.q ? 'Results for “' + esc(f.q) + '”' : f.cat === 'All' ? (f.nationwide ? 'Across the U.S.' : 'Around you') : f.cat}<small>${items.filter((p) => !f.map || p.method !== 'Remote').length}</small></h2>
  <div class="tools">${b('map', i(f.map ? 'grid' : 'chart') + (f.map ? 'Grid' : 'Map'), 'outline')}${b('filter', i('filter') + 'Filters' + (filtered ? ' •' : ''), 'outline ' + (filtered ? 'on' : ''))}<label class="outline sort">${i('sort')}<span>${f.sort === 'Recommended' ? 'Sort' : f.sort}</span>${i('down', 14)}<select aria-label="Sort by" id="sort">${opts(['Recommended', 'Nearest first', 'Value: low to high', 'Value: high to low'], f.sort)}</select></label></div></div>` +
-    (!signed && items.some(p => (!f.map || p.method !== 'Remote') && (p.demo || p.sample))
-      ? '<p class="demo-guide">Listings marked <b>Demo</b> are for practice. <a href="./family.html#how">See how agents trade across both sites →</a></p>'
-      : '') +
     (f.map
       ? mapView(items)
       : grid(
