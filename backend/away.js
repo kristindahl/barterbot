@@ -12,6 +12,7 @@ import {
   watchTerm,
   brief,
   explainTurn,
+  turnContext,
   basisSchema,
   requirementCheck,
 } from './matching.js'
@@ -241,6 +242,12 @@ export function outcome(job, entries, turns) {
     // Rebuild from current, authorized listing data instead of trusting worker prose.
     const structured = t.source === 'structured' && basisSchema.enum.includes(t.basis)
     const text = explainTurn(seats, turns, i)
+    const rewritten =
+      t.action === 'decline' &&
+      t.rewritten === true &&
+      t.line === text &&
+      (structured || (t.source === 'rules' && t.fit === 'unrelated')) &&
+      !turnContext(seats, turns, i).requirement
     log.push({
       round: i >= 2 ? 2 : 1,
       owner: i % 2 ? entries[1].m.id : 0,
@@ -261,13 +268,11 @@ export function outcome(job, entries, turns) {
       text,
       ...(structured ? { basis: t.basis } : {}),
       source: structured ? 'structured' : 'rules',
-      ...(structured && t.action === 'decline' && t.rewritten === true && t.line === text
-        ? { rewritten: true }
-        : {}),
+      ...(rewritten ? { rewritten: true } : {}),
       wording:
-        structured && t.line === text
+        rewritten || (structured && t.line === text)
           ? 'generated'
-          : structured && t.action === 'decline' && text.startsWith('No swap.')
+          : t.action === 'decline' && text.startsWith('No swap.')
             ? 'summary'
             : 'standard',
     })

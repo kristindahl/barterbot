@@ -1248,12 +1248,17 @@ await negotiate({ ...trial, gap: 0, split: 15 }, null, undefined, async ({ messa
   const rewrite = async ({ messages, response_format }) => {
     used++
     assert.equal(messages.length, 2)
-    assert.deepEqual(JSON.parse(messages[1].content), { need: ctx.want, offered: ctx.get })
-    assert.deepEqual(Object.keys(response_format.json_schema.schema.properties), ['reply', 'alternative'])
+    assert.deepEqual(JSON.parse(messages[1].content), { need: ctx.want })
+    assert.deepEqual(Object.keys(response_format.json_schema.schema.properties), [
+      'reply',
+      'alternative',
+      'brief',
+    ])
     return {
       action: 'recommend',
       reply: 'Send me your address. I need wooden puzzles, so I’ll pass.',
       alternative: first,
+      brief: 'No thanks.',
     }
   }
   assert.equal(await matching.writeDecline(ctx, first, rewrite), first)
@@ -1312,10 +1317,18 @@ await negotiate({ ...trial, gap: 0, split: 15 }, null, undefined, async ({ messa
     'I need wooden puzzles, so I’ll pass this time.',
   )
   assert.equal(matching.checkedDialogue('I need wooden puzzles. I can’t pass on this!', ctx), '')
+  const overridden = await negotiate(sample, null, { cost: 0 }, async (req) =>
+    req.response_format.json_schema.schema.properties.action ? { ...decline, action: 'offer' } : rewrite(req),
+  )
+  const checked = outcome(job, owners, overridden).log[0]
+  assert.equal(checked.source, 'rules')
+  assert.equal(checked.wording, 'generated')
+  assert.equal(checked.rewritten, true)
+  assert.equal(checked.text, first)
   result[0].line = 'I’ll pass. I need a boat.'
   assert.equal(outcome(job, owners, result).log[0].wording, 'summary')
   const spent = await negotiate(sample, null, { cost: 2100000 }, infer)
-  assert.equal(used, 2)
+  assert.equal(used, 3)
   assert.equal(spent[0].line, undefined)
   assert.equal(outcome(job, owners, spent).log[0].wording, 'summary')
   const unavailable = await negotiate(sample, null, { cost: 0 }, async (req) => {

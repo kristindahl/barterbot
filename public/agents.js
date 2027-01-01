@@ -23,7 +23,6 @@ import {
   requirementCheck,
   requirementHint,
   requirementPass,
-  mismatch,
   conversationalLine,
   declineSummary,
   writeDecline,
@@ -550,10 +549,12 @@ export async function negotiate(me, target, prefs, update, signal) {
             if (requirement && requirement.state !== 'verified') {
               decision.decision = 'decline'
               decision.message = requirementPass(listing.want, requirement, listing.voice, terms.receive.size)
-            } else if (!matches && decision.decision !== 'decline') {
-              decision.decision = 'decline'
-              decision.message = mismatch(listing.want, terms.receive.title, listing.voice)
-            } else
+            } else {
+              if (!matches && decision.decision !== 'decline') {
+                decision.decision = 'decline'
+                decision.fit = 'unrelated'
+                decision.basis = 'different_use'
+              }
               decision.message = await messageFor(
                 decision,
                 {
@@ -584,6 +585,7 @@ export async function negotiate(me, target, prefs, update, signal) {
                 parentSpan,
                 signal,
               )
+            }
             return {
               owner: member.owner,
               id: listing.id,
@@ -804,13 +806,15 @@ export async function negotiate(me, target, prefs, update, signal) {
       if (requirement && requirement.state !== 'verified') {
         opening.route = 'none'
         opening.message = requirementPass(me.want, requirement, agent.voice, last.size)
-      } else if (
-        opening.route !== 'none' &&
-        (opening.fit === 'unrelated' || !(await fitsRequest(me.want, last)))
-      ) {
-        opening.route = 'none'
-        opening.message = mismatch(me.want, last.title, agent.voice)
-      } else
+      } else {
+        if (
+          opening.route !== 'none' &&
+          (opening.fit === 'unrelated' || !(await fitsRequest(me.want, last)))
+        ) {
+          opening.route = 'none'
+          opening.fit = 'unrelated'
+          opening.basis = 'different_use'
+        }
         opening.message = await messageFor(
           opening,
           {
@@ -835,6 +839,7 @@ export async function negotiate(me, target, prefs, update, signal) {
           parentSpan,
           signal,
         )
+      }
       window = openingTime = opening.window
       const selected = candidates[Number(opening.route)]
       deal = !selected ? [] : selected === me ? [me, last] : [me, selected, last]

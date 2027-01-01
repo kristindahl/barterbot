@@ -39,7 +39,11 @@ globalThis.fetch = async (url, options = {}) => {
     const data = JSON.parse(messages[1].content)
     prompts.push(messages)
     const reply = data.keep
-      ? { reply: 'I’ll pass. I’d rather keep my desk for now.', alternative: 'No thanks.' }
+      ? {
+          reply: 'I’ll pass. I’d rather keep my desk for now.',
+          alternative: 'No thanks.',
+          brief: 'I’ll pass.',
+        }
       : data.publicInstructions
         ? { summary: data.description }
         : data.offeredObjects

@@ -1,7 +1,6 @@
 import { discoverPartners, partnerReview } from './_lib/partner.mjs'
 import {
   supportedFit,
-  mismatch,
   economics,
   compromise,
   explainTurn,
@@ -293,18 +292,11 @@ export async function negotiate(work, oidc, meter = { cost: 0 }, infer = gateway
       throw Error('Terms')
     // Fixture runs do not reach the account-backed finish step. Apply the shared
     // item check without assuming an unverified semantic substitute is safe.
-    if (work.checkFixtureFit && t.action !== 'decline' && !(await supportedFit(me.wants, incoming))) {
-      turns.push({
-        action: 'decline',
-        fit: 'unrelated',
-        slot: t.slot,
-        reason: mismatch(me.wants, incoming.title, me.voice),
-        source: 'rules',
-      })
-      return turns
-    }
     const original = { action: t.action, fit: t.fit }
-    if (requirement && requirement.state !== 'verified') {
+    if (
+      (work.checkFixtureFit && t.action !== 'decline' && !(await supportedFit(me.wants, incoming))) ||
+      (requirement && requirement.state !== 'verified')
+    ) {
       t.action = 'decline'
       t.fit = 'unrelated'
     }
@@ -320,10 +312,13 @@ export async function negotiate(work, oidc, meter = { cost: 0 }, infer = gateway
       slot: t.slot,
       fit: t.fit,
     })
-    if (original.action === t.action && original.fit === t.fit && basisSchema.enum.includes(t.basis)) {
-      turns[i].basis = t.basis
-      turns[i].source = 'structured'
-      let line = withDialogue && voiceDraft(t, me.voice)
+    const authored =
+      original.action === t.action && original.fit === t.fit && basisSchema.enum.includes(t.basis)
+    // An enforced mismatch can use AI prose, but never attribute the decision to the model.
+    if (authored || (t.action === 'decline' && t.fit === 'unrelated')) {
+      if (authored) turns[i].basis = t.basis
+      turns[i].source = authored ? 'structured' : 'rules'
+      let line = authored && withDialogue && voiceDraft(t, me.voice)
       if (t.action === 'decline') {
         const context = turnContext(seats, turns, i)
         let requested = false
