@@ -246,8 +246,6 @@ async function infer(call, model, parentSpan, instruction, data, properties, sig
     }
     if (properties.fit) instruction += ' ' + description + ' ' + evaluateTrade
     if (data.differenceAtPickup) instruction += ' ' + evaluateCounter
-    instruction +=
-      ' Decide the move and basis first. Then write any requested lines in character. Use only facts in this exchange.'
   }
   const schema = {
     type: 'object',
@@ -528,6 +526,7 @@ export async function negotiate(me, target, prefs, update, signal) {
                 fit: decision.fit,
                 kind: terms.receive.kind,
                 size: terms.receive.size,
+                revisedPrice: terms.revisedPrice,
                 responding: terms.round > 1 && (terms.revisedPrice || terms.previousTime !== terms.window),
                 pay:
                   decision.decision === 'counter_split'

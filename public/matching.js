@@ -617,24 +617,46 @@ export const evaluateCounter =
 
 // All three drafts come AFTER the decision in the same response. The owner's
 // choice of voice never changes the request or discloses a preference.
+export function dialoguePrompt(properties) {
+  const actions = properties.action?.enum || properties.decision?.enum || []
+  const open = properties.route || actions.some((a) => a.startsWith('offer'))
+  const price = actions.some((a) => a.startsWith('counter_'))
+  const counter = price || actions.includes('counter')
+  const reply = open
+    ? 'Ask about their item by name. Use a casual name for it.'
+    : [
+        counter
+          ? price
+            ? 'Counter by asking for a compromise on their bid.'
+            : 'Counter by asking to move pickup.'
+          : '',
+        'If recommending, say what works about their offer.',
+      ]
+        .filter(Boolean)
+        .join(' ')
+  return (
+    'Decide first. Then text the other trader in three voices, 4-11 words each. Sound like neighbors. Use contractions. Terms appear separately. No numbers, money, times, promises or invented facts. ' +
+    reply +
+    ' If declining, say why you’d pass.'
+  )
+}
 export const dialogueFields = {
-  warm: {
-    type: 'string',
-    description:
-      'After deciding, write three short versions of your text to the other trader. Each 12 words max. Sound like neighbors, use contractions. Name the item casually, react to their last bid. For a cash counter say e.g. "I can add $N" or "Could you add $N?" using the actual bid. No promises, invented facts or jargon. Warm version here.',
-  },
-  plain: { type: 'string', description: 'Same move, very direct. No greeting. Keep it conversational.' },
-  shared: { type: 'string', description: 'Same move, conversational. Find common ground. Use we or us.' },
+  warm: { type: 'string', description: 'Personal and upbeat. React to their item or offer.' },
+  plain: { type: 'string', description: 'Short and candid. No greeting.' },
+  shared: { type: 'string', description: 'Look for common ground. Say we or us.' },
 }
 
 export function addDialogue(messages, format) {
   const schema = format.json_schema.schema
   const original = schema.properties
   const required = schema.required
+  const system = messages[0].content
+  messages[0].content += ' ' + dialoguePrompt(original)
   schema.properties = { ...original, ...dialogueFields }
   schema.required = Object.keys(schema.properties)
   // Preserve full context and the decision if the extra prose would exceed a hold.
   if (new TextEncoder().encode(JSON.stringify({ messages, response_format: format })).length > 6100) {
+    messages[0].content = system
     schema.properties = original
     schema.required = required
     return false
@@ -694,11 +716,27 @@ export function checkedDialogue(text, { move, fit, pay = 0, get, slot, changedTi
       ))
   )
     return ''
+  if (
+    counter &&
+    !changedTime &&
+    /\b(?:later|earlier|reschedule|time|day|move pickup|change pickup|different pickup)\b/i.test(s)
+  )
+    return ''
   if (counter && /\b(?:sounds good|that works|as is|agreed)\b/i.test(s)) return ''
   if (opening && !/\?|\b(?:swap|trade|interested|could use|looking for|love|like)\b/i.test(s)) return ''
   if (!decline && /\b(?:i|you) (?:get|receive|owe|keep|bring|give|take) (?:the |your |my )?\w+/i.test(s))
     return ''
-  if (changedTime && !s.toLowerCase().includes(slot.toLowerCase())) return ''
+  // A response may react to the bid without restating the terms below it.
+  // If it does mention a time, the normal window check must still match.
+  if (changedTime && /\b(?:original|same|first|earlier|later|old|previous) (?:slot|pickup|time)\b/i.test(s))
+    return ''
+  if (
+    counter &&
+    !s.includes('$') &&
+    (!/\?|\b(?:instead|adjust|change|closer|budge|rethink|revisit|different|move)\b/i.test(s) ||
+      /\b(?:fair enough|works for me|sounds fair|sounds great|i agree|as proposed)\b/i.test(s))
+  )
+    return ''
   if (
     pay &&
     /\b(?:even|straight|no cash|items only|as is|no money|without cash|no extra|no need|no payment|split|halfway)\b/i.test(
@@ -724,16 +762,21 @@ export function checkedDialogue(text, { move, fit, pay = 0, get, slot, changedTi
       before.slice(0, verb ? verb.index : before.length) +
       'the proposed amount' +
       after.slice(from?.[0].length || 0)
-  } else if (counter && pay) return ''
+  }
   if (
-    /\b(?:money|more cash|owe|pay\w*|add\w*|throw in|chip in|contribute|cover|charge|extra|price|on top|cash|discount|difference|split|halfway|amounts|bucks|tip|zero|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|fifty|hundred)\b/i.test(
+    /\b(?:more from (?:me|you)|on (?:your|my) end|money|more cash|owe|pay\w*|add\w*|throw in|chip in|contribute|cover|charge|extra|price|on top|cash|discount|difference|split|halfway|amounts|bucks|tip|zero|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|fifty|hundred)\b/i.test(
       clean,
     )
   )
     return ''
   // This idiom expresses interest, not ownership of the other listing.
-  clean = clean.replace(/caught my eye/gi, 'looks interesting')
-  if (!checkedReason(clean, move, fit, { slot, incoming: get, pay })) return ''
+  clean = clean.replace(/caught my eye/gi, 'looks interesting').replace(/on my radar/gi, 'interesting')
+  if (
+    /\b(?:trade|swap|offer) (?:you )?(?:your|their) .+ for (?:my|our)\b/i.test(clean) &&
+    !/\b(?:would|could|can|will) you\b/i.test(clean)
+  )
+    return ''
+  if (!checkedReason(clean, move, fit, { slot, incoming: get, pay, brief: true })) return ''
   return s
 }
 
@@ -800,10 +843,10 @@ export function replySchema(
   }
 }
 
-export function checkedReason(value, move, fit, { slot, previous, size, incoming, pay } = {}) {
+export function checkedReason(value, move, fit, { slot, previous, size, incoming, pay, brief = false } = {}) {
   if (typeof value !== 'string') return ''
   const s = value.trim()
-  if (s.length < 15 || s.length > 240 || /[\p{C}\p{Sc}<>@{}]|https?:|www\./iu.test(s)) return ''
+  if (s.length < (brief ? 9 : 15) || s.length > 240 || /[\p{C}\p{Sc}<>@{}]|https?:|www\./iu.test(s)) return ''
   if (s.split(/\s+/).length > 22 || /[\[\]]/.test(s)) return ''
   if (
     /\b(?:we agree|agreed|let['’]s agree|looking forward to|see you|we['’]ll (?:meet|bring)|i['’]ll be there|deal is on)\b/i.test(
@@ -977,6 +1020,7 @@ export function bargainingLine({
   get,
   changedTime = false,
   responding = false,
+  revisedPrice = false,
   pay = 0,
   shortfall = 0,
   fit,
@@ -1014,15 +1058,13 @@ export function bargainingLine({
       'Could we bring in a third person to make a swap for ' + incoming + ' work?',
     )
   if (move === 'counter_price') {
-    const offer = pay > 0 ? 'I add $' + pay : 'you add $' + -pay
+    const amount = '$' + Math.abs(pay)
     return say(
-      'Could we meet in the middle? How about ' +
-        when +
-        ', with $' +
-        Math.abs(pay) +
-        (pay > 0 ? ' from me?' : ' from you?'),
-      'How about ' + when + ' if ' + offer + '?',
-      'I can do ' + when + '. Could we meet in between if ' + offer + '?',
+      pay > 0
+        ? 'I could stretch to ' + amount + '. Would that work?'
+        : 'We’re close! Could you do ' + amount + '?',
+      pay > 0 ? 'How about ' + amount + ' from me?' : 'Could you come up to ' + amount + '?',
+      'Could we meet at ' + amount + (pay > 0 ? ' from me?' : ' from your side?'),
     )
   }
   if (responding && move === 'decline') {
@@ -1034,6 +1076,14 @@ export function bargainingLine({
     )
   }
   if (responding && ['recommend', 'revise'].includes(move)) {
+    if (pay && revisedPrice) {
+      const share = pay > 0 ? '$' + pay + ' from me' : '$' + -pay + ' from you'
+      return say(
+        'Thanks for moving on that. ' + share + ' sounds fair.',
+        share + ' works for me.',
+        'That feels fair to both of us, with ' + share + '.',
+      )
+    }
     const payment = pay > 0 ? 'I can add $' + pay : pay < 0 ? 'You’d add $' + -pay : 'Just the items'
     return say(
       'Thanks, ' + when + ' works for me! ' + payment + ' at pickup.',
@@ -1221,6 +1271,7 @@ export function explainTurn(seats, turns, index) {
     basis: basisSchema.enum.includes(t.basis) ? t.basis : undefined,
     condition: other.condition,
     slot: t.slot,
+    revisedPrice: index === 3,
     responding: previous?.action === 'counter' && (index === 3 || t.slot !== turns[0].slot),
     move:
       changed && index === 2

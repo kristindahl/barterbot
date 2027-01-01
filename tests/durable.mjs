@@ -989,6 +989,19 @@ await negotiate({ ...trial, gap: 0, split: 15 }, null, undefined, async ({ messa
   const text = 'I can add $12. Would that work for you?'
   assert.equal(checkedDialogue(text, ctx), text)
   for (const line of [
+    'I like those shoes. How about this instead?',
+    'Could we get a bit closer?',
+    'Can we try a different pickup time?',
+  ]) {
+    assert.equal(checkedDialogue(line, { ...ctx, changedTime: true }), line)
+  }
+  assert.equal(checkedDialogue('Can we try a different pickup time?', ctx), '')
+  assert.equal(checkedDialogue('Works for me!', { ...ctx, move: 'recommend' }), 'Works for me!')
+  assert.equal(checkedDialogue('How about Monday instead?', { ...ctx, changedTime: true }), '')
+  assert.equal(checkedDialogue('Does the old time work?', { ...ctx, changedTime: true }), '')
+  assert.equal(checkedDialogue('Will you pay more?', ctx), '')
+  assert.equal(checkedDialogue('Sounds fair to me!', ctx), '')
+  for (const line of [
     'Could you add $12 for the shoes?',
     'I can add $21.',
     'I can add $12.50.',
@@ -1009,7 +1022,9 @@ await negotiate({ ...trial, gap: 0, split: 15 }, null, undefined, async ({ messa
   assert.equal(checkedDialogue(text, { ...ctx, move: 'decline' }), '')
   const schema = { properties: { action: { type: 'string' } }, required: ['action'] }
   const original = structuredClone(schema)
-  assert.equal(addDialogue([{ content: 'x'.repeat(6000) }], { json_schema: { schema } }), false)
+  const messages = [{ content: 'x'.repeat(6000) }]
+  assert.equal(addDialogue(messages, { json_schema: { schema } }), false)
+  assert.equal(messages[0].content.length, 6000)
   assert.deepEqual(schema, original)
   const replies = [
     {

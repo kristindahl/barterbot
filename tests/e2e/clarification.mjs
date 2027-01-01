@@ -1,4 +1,5 @@
 import { SQL, run, api, save, register, local, sessions, list, read } from './database.mjs'
+import { dialoguePrompt } from '../../public/matching.js'
 import worker from '../../api/away.mjs'
 import { sites } from '../../public/partner.js'
 import { strict as assert } from 'node:assert'
@@ -159,8 +160,7 @@ const testOne = async ({ test, voice, timing, little, cross, a, b, second, snaps
         // These recorded calls predate the three optional wording fields.
         // Verify the unchanged decision schema and all decision inputs.
         const archivedMessages = structuredClone(messages)
-        const wordingPrompt =
-          'Decide the move and basis first. Then write any requested lines in character. Use only facts in this exchange.'
+        const wordingPrompt = dialoguePrompt(response_format.json_schema.schema.properties)
         assert(archivedMessages[0].content.endsWith(wordingPrompt))
         archivedMessages[0].content = archivedMessages[0].content.replace(
           wordingPrompt,

@@ -202,7 +202,7 @@ export async function negotiate(work, oidc, meter = { cost: 0 }, infer = gateway
                 '. Use counter alone to change only the time.'
             : '',
           !priced && i === 2 ? strategy : '',
-          'A recommendation is a draft for human review. Decide the move and basis first. Then write any requested lines in character. Use only facts in this exchange.',
+          'A recommendation is a draft for human review.',
         ]
           .filter(Boolean)
           .join(' '),
