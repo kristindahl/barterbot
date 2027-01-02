@@ -26,6 +26,7 @@ for (const part of [
   '20261230211300_partner_consent',
   '20261231023700_site_consent',
   '20261231180000_clarification',
+  '20270101220000_wishlist_alternatives',
 ]) {
   const sql = file('backend/' + part + '.sql')
     .split('insert into storage.buckets')[0]

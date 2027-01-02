@@ -1,4 +1,4 @@
-import { windows, voices, styles, defaultsForAgent, preferenceFor, watchTerm, affinity } from './matching.js'
+import { windows, voices, styles, defaultsForAgent, preferenceFor, wishMatch, affinity } from './matching.js'
 // Both sites show the owner's view of the same private history. Never infer
 // a final cash amount from an earlier proposal or treat a draft as a trade.
 export function scopeOf(t) {
@@ -77,17 +77,44 @@ const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => '&#' + 
 export function whyItem(item, u, give) {
   const a = u.agent || {},
     rule = preferenceFor(a, item),
-    term = watchTerm(item, a.wishlist)
+    hit = wishMatch(item, a)
   if (rule?.prefer) return 'You asked for more like “' + rule.title + '”.'
   if (u.wishes?.includes(item.id)) return 'You saved this listing.'
-  if (term) return 'It matches “' + term + '” on your wishlist.'
+  if (hit)
+    return (
+      (hit.term === hit.match
+        ? 'It matches “' + hit.term + '” on your wishlist.'
+        : 'You’d also accept “' + hit.match + '” instead of “' + hit.term + '”.') +
+      (hit.preferred ? ' It’s your preferred brand.' : '')
+    )
   if (give && affinity(give.want, item)) return 'You asked for “' + give.want + '” in return.'
   if (give?.value === item.value) return 'Both listings are valued at $' + item.value + '.'
   return ''
 }
 export function matchNote(t, u) {
   const why = whyItem(t.snapshot.at(-1), u, t.snapshot[0])
-  return why ? '<p class="match-why"><strong>Why this match?</strong> ' + escape(why) + '</p>' : ''
+  const [own, other] = [t.snapshot[0], t.snapshot.at(-1)]
+  const reasons = [why]
+  if (
+    t.snapshot.length === 2 &&
+    other?.want &&
+    other.want !== 'Open to offers' &&
+    affinity(other.want, own) >= 0.5
+  )
+    reasons.push('The other owner asked for “' + other.want + '”.')
+  if (
+    t.agreed &&
+    !t.room &&
+    t.status === 'Review' &&
+    t.adjustment &&
+    other.value - own.value === t.adjustment
+  )
+    reasons.push('The $' + Math.abs(t.adjustment) + ' difference balances the two listed values.')
+  return reasons.some(Boolean)
+    ? '<p class="match-why"><strong>Why this match?</strong> ' +
+        escape(reasons.filter(Boolean).join(' ')) +
+        '</p>'
+    : ''
 }
 // History is bounded. Only report recorded outcomes, never estimated search volume.
 export function recapData(sessions, agent, now = Date.now()) {
@@ -101,7 +128,7 @@ export function recapData(sessions, agent, now = Date.now()) {
   }
   return { ready, paused, passed }
 }
-function briefImage(p) {
+export function briefImage(p) {
   const file = p.photos?.[0]
   const photo = Number.isInteger(file)
     ? 'photos/' + file + '.jpg'
@@ -417,6 +444,7 @@ export function quickPatch(u, d, little = false) {
   )
     throw Error('Check your search and negotiation preferences.')
   Object.assign(a, { wishlist, voice: d.voice, style: d.style })
+  if (a.wishDetails) a.wishDetails = a.wishDetails.filter((r) => wishlist.includes(r.term))
   if (!a.away && d.away)
     Object.assign(a, {
       away: true,

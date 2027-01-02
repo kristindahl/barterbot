@@ -1407,3 +1407,52 @@ await negotiate({ ...trial, gap: 0, split: 15 }, null, undefined, async ({ messa
   assert.doesNotMatch(html, /private internals|<script>|Your agent/)
   assert.match(html, /No swap/)
 }
+
+{
+  const { wishMatch, wishPriority } = await import('../public/matching.js')
+  const { flip } = await import('../public/learning.js')
+  const a = {
+    wishlist: ['Boots'],
+    wishDetails: [
+      { term: 'Boots', alternatives: ['Sneakers'], size: '7', brand: 'Acorn', condition: 'Good' },
+    ],
+  }
+  const x = { title: 'Red sneakers', brand: 'Acorn', size: '7', condition: 'Excellent' }
+  assert.equal(wishMatch(x, a).term, 'Boots')
+  assert(wishPriority(x, a) > wishPriority({ ...x, brand: 'Other' }, a))
+  for (const v of [{ condition: 'Fair' }, { size: '17' }, { size: '7.5' }, { condition: '' }, { size: '' }])
+    assert(!wishMatch({ ...x, ...v }, a))
+  const old = {
+    memory: { less: [], skip: [], patterns: [{ title: 'Blue boots', cat: 'Clothing', prefer: true }] },
+  }
+  assert.equal(flip(old, 0).memory.patterns[0].prefer, false)
+  assert.equal(old.memory.patterns[0].prefer, true)
+}
+
+{
+  const { inspectBatch, assess, render } = await import('../scripts/scorecard.mjs')
+  const pre = { monthly_nano: '0', active_real: 0, rooms: 0, pending: 0, sessions: 0 }
+  const post = { ...pre, monthly_nano: '300' }
+  const jobs = ['barterbot', 'littleagain', 'both'].map((site, i) => ({
+    items: [
+      { site: site === 'both' ? 'barterbot' : site, title: '<script>', value: 30 },
+      { site: site === 'both' ? 'littleagain' : site, title: 'Lamp', value: 40 },
+    ],
+    moves: [{ decision: 'decline', speaker: 1, text: '<script>', source: 'structured', wording: 'summary' }],
+    settled: true,
+    sessions: 0,
+    nano: 100,
+    owner1: i + 'a',
+    owner2: i + 'b',
+    cash: 0,
+    status: 'No match',
+  }))
+  const batch = { jobs, pre, post }
+  assert.deepEqual(inspectBatch(batch).flags, [])
+  assert.match(render([batch]), /0\/3 used model-written wording/)
+  assert(!render([batch]).includes('<script>'))
+  assert(
+    inspectBatch({ ...batch, post: { ...post, monthly_nano: 1000000001, sessions: 1 } }).flags.length >= 2,
+  )
+  assert(assess({ ...jobs[0], moves: [{ text: 'Offer', terms: 'You receive $10' }] }).length)
+}

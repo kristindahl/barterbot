@@ -9,7 +9,7 @@ import {
   windows,
   affinity,
   ratingBoost,
-  watchTerm,
+  wishPriority,
   brief,
   explainTurn,
   turnContext,
@@ -50,7 +50,7 @@ function interest(a, b) {
   const { wishes, agent } = a.m.profile
   return (
     (wishes?.includes(b.p.id) ? 6 : 0) +
-    (watchTerm(b.p, agent.wishlist) ? 3 : 0) +
+    wishPriority(b.p, agent) +
     (a.p.want === 'Open to offers' && preferenceFor(agent, b.p)?.prefer ? 1 : 0) +
     2 * affinity(a.p.want, b.p)
   )

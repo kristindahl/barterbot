@@ -13,11 +13,18 @@ If Google Chrome is already installed, skip the browser download and use `BB_CHR
 
 The public reference check in `tests/reference.mjs` rejects the first prompt before contact, approves the next run for exactly three pinned JSON files and checks that a subsequent run asks again. It rejects a changed path, origin or query and checks the helper call and zero model events.
 
+## Signed-out negotiation scorecard
+
+Run `node scripts/scorecard.mjs /private/run/results.json > /private/report.html` locally. Supply additional results paths in chronological order to compare batches. Keep live data and reports outside the repository. No model or site is contacted. Use sanitized demo runs with pre and post ledger snapshots, session counts, active real owner counts, rooms and pending counts. Include each job’s two owner aliases, items, voices, saved moves, status, cash, sessions, settled nano-dollar cost and timestamp. Count the source of the decision separately from the saved wording. Missing evidence or a batch guard failure warrants investigation. A nonzero exit can also mean incomplete route coverage.
+
+Optionally put `ratings.json` next to each input. Use an array of objects with `started`, `items` (the two titles in order), `ratings` and `note`. Review each exchange for natural conversation, financial judgment, voice consistency, compliance with both owners’ private limits, accurate reasoning and whether fallback wording was necessary, in that order. Use Pass, Flag, N/A or Unverified. Check each bid from the initiating owner’s perspective against both floors, permissions, payment ceilings and learned restrictions in the authorized test fixture. Record only the assessment. Never include private limits or raw profiles. Missing draft evidence cannot establish that a fallback was necessary. Model-written text can still contain invented facts.
+
 ## What runs
 
 | Test files | What they exercise |
 | --- | --- |
 | e2e/partner.mjs | Three isolated signed-out scenarios including a Little Again swap with no partner traffic and a full-budget check with both sites’ actual read handlers, simulated model decisions, denied or missing consent, outage before billing, duplicate prevention, mid-turn revocation, review in both interfaces and a reservation check after withdrawal of permission. |
+| e2e/wishlist.mjs | Shared wishlist, notifications and selective read receipts, acceptable alternatives, minimum condition, size, suggested listings and no paid requests. Uses its own local database. |
 | e2e/member.mjs | Shared profile changes, recovery, deletion, cross-device bookmarks, notification links, Little Again agent preferences, private minimums, two-way messaging with a BarterBot member, question-only rooms, quick setup with site-specific consent, shared history with repeat checks and outcome filters, private declines and undoing learned preferences. Uses a separate local database. |
 | e2e/family.mjs | Checks for separate catalogs and public data, consent and exact-name rejection, a cross-site counter, two owners approving in separate browsers and both confirming receipt, plus phone registration, search, filters, saved listings through reload, listing upload and local negotiation. All traffic is intercepted. |
 | e2e/ui.mjs | Thirteen browser scenarios. Registration, Google, Facebook, X, profile consent, listings and services, mobile layout, filtering, location, messages, alerts, proposals, cash, holds, handoff, reviews, managed demos, recovery, deletion, policies and support. |

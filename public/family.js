@@ -1,3 +1,5 @@
+import { manageWish, personal } from './wishlist.js'
+import { flip, flipButton } from './learning.js'
 import { showImporter } from './demo-access.js'
 import {
   recap,
@@ -37,7 +39,7 @@ import {
   preferenceFor,
   miles,
   skipSuggestion,
-  watchTerm,
+  wishMatch,
 } from './matching.js'
 import { reputationPanel } from './reputation.js'
 import { photo } from './photo.js'
@@ -659,7 +661,7 @@ async function alerts(open = false, initial = false) {
   const member = account
   polling = true
   try {
-    const next = await request({ action: 'activity' })
+    const next = await request({ action: 'activity', wishlist: true })
     if (member !== account) return
     const fresh = next.find(
       (e) => !notifications.some((old) => old.key === e.key && old.version === e.version),
@@ -677,13 +679,19 @@ async function alerts(open = false, initial = false) {
          next
            .map((e) => alertFor(e, sessions, settings()))
            .map((e) =>
-             e.away
+             e.wish
                ? btn(
-                   'alert-draft:' + e.key,
+                   'wish-board:' + e.key,
                    `<span><strong>${esc(e.kind)}</strong><small>${esc(e.title)}</small></span>`,
                    'activity-row',
                  )
-               : `<a class="activity-row" href="${roomURL(e.key)}"><span><strong>${esc(e.kind)}</strong><small>${esc(e.title)}</small></span></a>`,
+               : e.away
+                 ? btn(
+                     'alert-draft:' + e.key,
+                     `<span><strong>${esc(e.kind)}</strong><small>${esc(e.title)}</small></span>`,
+                     'activity-row',
+                   )
+                 : `<a class="activity-row" href="${roomURL(e.key)}"><span><strong>${esc(e.kind)}</strong><small>${esc(e.title)}</small></span></a>`,
            )
            .join('') || '<p>You’re all caught up.</p>'
        }</div>
@@ -921,12 +929,13 @@ function agentPage() {
       !!p.demo === !!u.demo &&
       !skipSuggestion(a, p) &&
       miles(u.area, p.area) <= u.radius &&
-      (u.wishes.includes(p.id) || watchTerm(p, a.wishlist) || preferenceFor(a, p)?.prefer),
+      (u.wishes.includes(p.id) || wishMatch(p, a)?.term || preferenceFor(a, p)?.prefer),
   )
   const memory = lessons(a)
   return `<section class="member-page"><div class="row"><h1>My agent</h1>${btn('preferences', 'Agent settings', 'line')}</div>
     <p>Shared with BarterBot. Only you can send an offer. ${btn('quick', 'Quick setup', 'plain')}</p>
     ${!u.mine.length ? '<div class="setup-invite"><div><strong>Give ' + esc(a.name) + ' something to trade</strong><p>List an item your family has outgrown and say what you’d like in return.</p></div>' + btn('post', 'List an item') + '</div>' : ''}
+    ${personal(u, a, mine(), sessions, notifications, !!digest)}
     ${digest}<div class="agent-layout"><div>
     <h2>${esc(a.name)}</h2>
     <p>${esc(a.style)} · ${esc(a.voice || 'Friendly')} · Within ${u.radius} miles of ${esc(u.area)}<br>${esc(u.hours)} · ${a.cash ? 'Up to $' + a.cap + ' at pickup' : 'No cash'}</p>
@@ -943,14 +952,14 @@ function agentPage() {
             .join(', ') +
           '.'
     }</p>
-    <h3>Wishlist</h3><p>${esc(a.wishlist.join(', ') || 'Add the items you’re looking for in Agent settings.')}${a.watch ? '<br>Watching for new listings' : ''}</p>
+    <h3>Wishlist</h3><p>${esc(a.wishlist.join(', ') || 'Use Open wishlist to add items, sizes and alternatives.')}${a.watch ? '<br>Watching for new listings' : ''}</p>
     ${
       memory.length
         ? '<h3>Learned preferences</h3>' +
           memory
             .map(
               ({ label }, i) =>
-                `<div class="row"><span>${esc(label)}</span>${btn('forget:' + i, 'Remove', 'plain')}</div>`,
+                `<div class="row"><span>${esc(label)}</span>${flipButton(memory[i], i)}${btn('forget:' + i, 'Remove', 'plain')}</div>`,
             )
             .join('')
         : ''
@@ -1222,9 +1231,32 @@ async function save(changes) {
   await request({ action: 'save', revision: account.revision, profile: { ...u, ...changes } })
   await refresh()
 }
+async function wishesPanel(key, arg, data) {
+  if (account.identity?.draft) return reviewProfile()
+  return manageWish(
+    key,
+    arg,
+    {
+      u,
+      agent: settings(),
+      own: u.mine.filter((p) => !holds.has(p.id)),
+      little: true,
+      alerts: notifications,
+      save: (agent) => save({ agent }),
+      show,
+      read: (e) => {
+        notifications = notifications.filter((n) => n !== e)
+        draw()
+      },
+    },
+    data,
+  )
+}
 async function click(id) {
   const [key, arg, target] = id.split(':')
   if (little && u) {
+    if (['wish-board', 'wish-edit', 'wish-toggle', 'wish-remove'].includes(key)) return wishesPanel(key, arg)
+    if (key === 'flip') return save({ agent: flip(settings(), arg) })
     if (key === 'quick') return show('Set up your agent', quickForm(u, true))
     if (key === 'skip-setup') {
       hideSetup(account.handle)
@@ -1395,6 +1427,8 @@ async function click(id) {
 async function submit(form) {
   const data = Object.fromEntries(new FormData(form))
   switch (form.id) {
+    case 'wish-entry':
+      return wishesPanel('wish-save', form.dataset.index, data)
     case 'quick-setup':
       await save(quickPatch(u, data, true))
       hideSetup(account.handle)
@@ -1564,6 +1598,11 @@ handle(async () => {
     return
   }
   if (little && account?.identity?.draft) return reviewProfile()
+  if (little && location.hash.startsWith('#listing-')) {
+    const listing = market.find((p) => p.id === location.hash.slice(9))
+    history.replaceState(null, '', location.pathname)
+    return listing ? item(listing) : notice('This listing is no longer available.')
+  }
   if (little && pageKey()) return u ? undefined : auth(false)
   if (['#trades', '#inbox', '#login'].includes(location.hash)) u ? await inbox() : auth(false)
 })

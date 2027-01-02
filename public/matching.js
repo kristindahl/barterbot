@@ -178,6 +178,39 @@ export function adjustment(me, other, agent, split = false) {
   const delta = split ? midpoint(gap) : gap
   return delta && Math.abs(delta) <= agent.cap ? delta : 0
 }
+// Wishlist details stay in the owner profile. Only use them for local ranking and alerts.
+const wishWords = (s) =>
+  String(s || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+export function wishMatch(p, a = {}, only) {
+  const labels = [p.title, p.cat, p.kind, p.specialty].map(wishWords).join(' ')
+  for (const term of only ? [only] : a.wishlist || []) {
+    const rule = a.wishDetails?.find((r) => r.term === term)
+    const match = [term, ...(rule?.alternatives || [])].find((t) => watchTerm(p, [t]))
+    if (!match) continue
+    if (
+      rule?.condition &&
+      conditionScale.indexOf(wishWords(p.condition)) < conditionScale.indexOf(wishWords(rule.condition))
+    )
+      continue
+    const has = (text, v) =>
+      (' ' + wishWords(text).replace(/[^\p{L}\p{N}]+/gu, ' ') + ' ').includes(
+        ' ' + wishWords(v).replace(/[^\p{L}\p{N}]+/gu, ' ') + ' ',
+      )
+    if (rule?.size) {
+      const pad = (s) => ' ' + wishWords(s).replace(/[^\p{L}\p{N}./]+/gu, ' ') + ' '
+      if (!pad(p.size || p.title).includes(pad(rule.size))) continue
+    }
+    const preferred = !!rule?.brand && has(p.brand || labels, rule.brand)
+    return { term, match, preferred, rule }
+  }
+}
+export function wishPriority(p, a) {
+  const hit = wishMatch(p, a)
+  return hit ? (hit.preferred ? 4 : 3) : 0
+}
 export function watchTerm(p, terms = []) {
   const words = [p.title, p.cat, p.kind, p.specialty].filter(Boolean).join(' ').toLowerCase()
   return terms.find((term) => words.includes(term.toLowerCase()))
@@ -220,7 +253,7 @@ export function rankOffers(me, listings, prefs) {
       feedbackPenalty(agent, p) +
       (prefs.wishes.includes(p.id) ? 5 : 0) +
       4 * affinity(me.want, p) +
-      (watchTerm(p, agent.wishlist) ? 3 : 0) +
+      wishPriority(p, agent) +
       fit(p) * (agent.style === 'Firm' ? 2 : agent.style === 'Flexible' ? 0.35 : 1) +
       (prefs.priority === 'Closest'
         ? 1 - distance / prefs.radius

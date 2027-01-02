@@ -1,3 +1,5 @@
+import { manageWish, personal } from './wishlist.js'
+import { flip, flipButton } from './learning.js'
 import { showImporter } from './demo-access.js'
 import {
   recap,
@@ -40,7 +42,7 @@ import {
   voices,
   preferenceFor,
   defaultsForAgent,
-  watchTerm,
+  wishMatch,
   affinity,
   ratingBoost,
   feedbackPenalty,
@@ -200,7 +202,7 @@ function notifications() {
         .map((e) => alertFor(e, u.sessions, myAgent()))
         .map((e) =>
           b(
-            (e.away ? 'away:' : 'room:') + e.key,
+            (e.wish ? 'wish-board:' : e.away ? 'away:' : 'room:') + e.key,
             '<strong>' + esc(e.kind) + '</strong><span>' + esc(e.title) + '</span>' + i('right', 18),
             'notice',
           ),
@@ -218,7 +220,7 @@ async function checkAlerts(manual = false) {
   if (checkingAlerts) return
   checkingAlerts = true
   try {
-    const next = await request({ action: 'activity' })
+    const next = await request({ action: 'activity', wishlist: true })
     const fresh = next.filter((x) => !activity.some((e) => x.key === e.key && x.version === e.version))
     if (loadedAlerts && fresh.length && !manual) toast(fresh[0].kind + ' · ' + fresh[0].title)
     if (!busy && (fresh.some((e) => e.away) || (manual && next.some((e) => e.away))))
@@ -489,8 +491,8 @@ function wishSettings() {
   const a = myAgent()
   modal(
     'My wishlist',
-    `<form id="agent-wants"><label>What are you looking for?<textarea name="wishlist" maxlength="622" placeholder="Jogging stroller, photo session, bike">${esc(a.wishlist.join(', '))}</textarea></label>
-  <small>Separate up to 12 items with commas. Short phrases work best. Saved listings also get priority.</small>
+    `<form id="agent-wants"><label>Wishlist keywords<textarea name="wishlist" maxlength="622" placeholder="Jogging stroller, photo session, bike">${esc(a.wishlist.join(', '))}</textarea></label>
+  <small>Separate up to 12 items with commas. Renaming an item here clears its details. Use Open wishlist to edit brands, sizes and alternatives.</small>
   ${check('watch', 'Watch for new listings while I’m away', a.watch)}
   <small>Matching listings appear in My agent. The watch checks titles, categories and specialties. It never messages anyone or makes an offer.</small>${submit('Save wishlist')}</form>`,
   )
@@ -549,6 +551,7 @@ async function saveAgent(form, d) {
       throw Error('Enter up to 12 items, each 50 characters or fewer.')
     if (d.watch && !a.wishlist.length) throw Error('Add an item or turn off the watch.')
     a.watch = !!d.watch
+    if (a.wishDetails) a.wishDetails = a.wishDetails.filter((r) => a.wishlist.includes(r.term))
   } else {
     patch.mine = u.mine.map((p) => (Object.hasOwn(d, p.id) ? { ...p, floor: +d[p.id] } : p))
   }
@@ -607,7 +610,7 @@ function agentPage() {
   const candidates = new Map()
   for (const p of prefs.market) {
     if (skipSuggestion(a, p)) continue
-    const term = watchTerm(p, a.wishlist)
+    const term = wishMatch(p, a)?.term
     const saved = u.wishes.includes(p.id)
     if (
       (saved || term || preferenceFor(a, p)?.prefer) &&
@@ -628,7 +631,7 @@ function agentPage() {
     const { incoming } = eligible({ ...item, area: u.area }, prefs.market, null, prefs)
     for (const [index, p] of incoming.entries()) {
       const saved = u.wishes.includes(p.id),
-        term = watchTerm(p, a.wishlist)
+        term = wishMatch(p, a)?.term
       const match = affinity(item.want, p)
       if (!saved && !term && !match && item.want !== 'Open to offers') continue
       const score =
@@ -687,12 +690,13 @@ function agentPage() {
   return `<section class="agent-page">
     <div class="between agent-head"><h1>My agent</h1>${button('protocol', i('pulse', 17) + 'Open Agentic Web')}</div>
     ${!u.mine.length ? '<div class="setup-invite"><div><strong>Give ' + esc(a.name) + ' something to trade</strong><p>List an item or skill and say what you’d like in return.</p></div>' + b('new', 'Create a listing', 'setup-start') + '</div>' : ''}
+    ${personal(u, a, mine, u.sessions, activity, !!digest)}
     <div class="agent-layout"><aside>
     <div class="agent-id"><div class="pip">${bot(0, true)}</div><div><h2>${esc(a.name)}</h2><small>${a.style} negotiator</small></div>${b('agent-settings', i('edit', 18), 'round', 'Edit agent settings')}</div>
     <dl>${line('Voice', a.voice || 'Friendly')}${line('While away', a.away ? (a.awayCash ? 'Swaps + cash' : 'Swaps only') : 'Off')}${line('Prioritize', u.priority)}${a.preferRated ? line('Reputation', 'Prefer highly rated traders') : ''}${line('Handoff', u.hours)}${line('Search radius', u.radius + ' miles')}${line('Trade types', u.loops ? 'Direct & three-way' : 'Direct only')}${line('Services', u.services ? 'Included' : 'Excluded')}${line('Cash adjustment', a.cash ? 'Up to ' + money(a.cap) : 'Off')}</dl>
     ${b('agent-settings', 'Agent settings', 'outline wide')}
     ${b('quick', 'Quick setup', 'wide setup-skip')}
-    <div class="wish-side"><div class="between"><h3>Wishlist</h3>${button('agent-wants', a.wishlist.length ? 'Edit' : 'Add items')}</div>
+    <div class="wish-side"><div class="between"><h3>Wishlist</h3>${button('agent-wants', 'Quick edit')}</div>
     ${a.wishlist.length ? '<div class="kw">' + a.wishlist.map((x) => '<span>' + esc(x) + '</span>').join('') + '</div>' : '<p>Tell ' + esc(a.name) + ' what to look for, like a stroller or portrait session.</p>'}
     ${button('agent-wants', '<span class="watch-dot ' + (a.watch ? 'on' : '') + '"></span>' + badge)}
     </div>
@@ -843,7 +847,7 @@ function render() {
     if (page === 'saved')
       body = grid(
         market.filter((p) => u.wishes.includes(p.id) && available(p)),
-        empty('Your wishlist is empty', 'home', 'Explore listings'),
+        empty('No saved listings yet', 'home', 'Explore listings'),
       )
     if (page === 'inbox')
       body =
@@ -1792,7 +1796,7 @@ function memoryPanel() {
   modal(
     'Learned preferences',
     `<p>These guide future searches. Your cash limit, listings and saved offers stay the same.</p>
- ${rules.map(({ label }, i) => `<div class="memory-row"><span>${esc(label)}</span>${b('forget:' + i, 'Remove', 'outline')}</div>`).join('')}
+ ${rules.map(({ label }, i) => `<div class="memory-row"><span>${esc(label)}</span>${flipButton(rules[i], i)}${b('forget:' + i, 'Remove', 'outline')}</div>`).join('')}
  <div role="alert"></div>${b('forget:all', 'Clear all preferences', 'outline wide gap')}`,
   )
 }
@@ -1860,6 +1864,34 @@ function protocol() {
  ${submit('Use for this tab')}</form></details>`,
   )
 }
+async function wishesPanel(key, arg, data) {
+  if (identity?.draft) return profile()
+  await manageWish(
+    key,
+    arg,
+    {
+      u,
+      agent: myAgent(),
+      own: u.mine.filter(available),
+      little: false,
+      alerts: activity,
+      save: async (agent) => {
+        await store({ ...u, agent })
+        u.agent = agent
+        hits.length = 0
+        render()
+        checkAlerts()
+      },
+      show: modal,
+      read: (e) => {
+        activity = activity.filter((x) => x !== e)
+        render()
+        checkAlerts()
+      },
+    },
+    data,
+  )
+}
 let geo
 document.addEventListener('click', async (e) => {
   const filter = e.target.closest('[data-outcome]')
@@ -1869,6 +1901,18 @@ document.addEventListener('click', async (e) => {
   const [a, k, v] = cmd.split(':'),
     p = get(k),
     t = u.sessions.find((t) => t.key === k)
+  if (signed && ['wish-board', 'wish-edit', 'wish-toggle', 'wish-remove'].includes(a)) {
+    if (dlg.inert) return
+    dlg.inert = true
+    try {
+      await wishesPanel(a, k)
+    } catch (err) {
+      toast(err.message)
+    } finally {
+      dlg.inert = false
+    }
+    return
+  }
   if (signed && a === 'quick') return identity?.draft ? profile() : modal('Set up your agent', quickForm(u))
   if (signed && a === 'skip-setup') {
     hideSetup(handle)
@@ -1887,12 +1931,12 @@ document.addEventListener('click', async (e) => {
   if (identity?.draft && ['new', 'thread', 'cash', 'offer', 'edit', 'seek', 'start', 'archive'].includes(a))
     return profile()
   if (signed && a === 'memory') return memoryPanel()
-  if (signed && a === 'forget') {
+  if (signed && ['flip', 'forget'].includes(a)) {
     const form = dlg.querySelector('[role=alert]')
     if (!form || dlg.inert) return
     dlg.inert = true
     try {
-      await remember((agent) => forget(agent, k))
+      await remember((agent) => (a === 'flip' ? flip(agent, k) : forget(agent, k)))
       memoryPanel()
     } catch (err) {
       form.textContent = err.message
@@ -2256,6 +2300,16 @@ document.addEventListener('submit', async (e) => {
       d.area = nameIndex.get(normalizeArea(d.area))
       if (!d.area) throw Error('Select a US city with its state, or use a five-digit ZIP area.')
     }
+    if (form.id === 'wish-entry') {
+      if (form.inert) return
+      form.inert = true
+      try {
+        await wishesPanel('wish-save', form.dataset.index, d)
+      } finally {
+        form.inert = false
+      }
+      return
+    }
     if (form.id.startsWith('community-')) return await communitySubmit(form, d)
     if (form.id === 'draft-terms') return await reviseDraft(form, d)
     if (form.id === 'quick-setup' || form.id.startsWith('agent-')) {
@@ -2466,6 +2520,12 @@ if (signed) {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) checkAlerts()
   })
+}
+if (location.hash.startsWith('#listing-')) {
+  const listing = market.find((p) => p.id === location.hash.slice(9))
+  history.replaceState(null, '', location.pathname)
+  if (listing) detail(listing)
+  else toast('This listing is no longer available.')
 }
 if (location.hash === '#support') support()
 window.addEventListener('focus', () => syncRooms())

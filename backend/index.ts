@@ -13,6 +13,8 @@ import {
   requirementCheck,
   affinity,
   mismatch,
+  wishMatch,
+  skipSuggestion,
 } from './matching.js'
 import { pairs, packet, outcome, partnerPair, sameSitePair } from './away.js'
 const url = Deno.env.get('SUPABASE_URL')!,
@@ -97,8 +99,29 @@ function agentSettings(raw: any) {
     'Choose a style and up to 12 wishlist entries.',
   )
   const wishlist = [...new Set(raw.wishlist.map((term: unknown) => str(term, 50, true)))]
+  const details = raw.wishDetails ?? []
+  requireThat(Array.isArray(details) && details.length <= 12)
+  const wishDetails = wishlist.flatMap((term) => {
+    const rule = details.find((r: any) => r?.term === term)
+    if (!rule) return []
+    requireThat(
+      Array.isArray(rule.alternatives) &&
+        rule.alternatives.length <= 4 &&
+        ['', 'Fair', 'Good', 'Excellent', 'Like new', 'New'].includes(rule.condition),
+    )
+    return [
+      {
+        term,
+        brand: str(rule.brand, 40),
+        size: str(rule.size, 32),
+        condition: rule.condition,
+        alternatives: [...new Set(rule.alternatives.map((v: unknown) => str(v, 50, true)))],
+      },
+    ]
+  })
   return {
     ...agentMemory(raw.memory),
+    ...(wishDetails.length ? { wishDetails } : {}),
     name: str(raw.name, 28, true),
     style: raw.style,
     ...(raw.voice ? { voice: raw.voice } : {}),
@@ -1065,6 +1088,17 @@ async function handle(req: Request) {
   }
   if (jwt || a !== 'browse') requireThat(id, 'Sign in again.', 401)
   if (['draft', 'saveDraft', 'history', 'saveHistory', 'seen'].includes(a)) return durable(d, id!)
+  if (a === 'readWish') {
+    requireThat(uuid(d.listing) && typeof d.found === 'string' && Number.isFinite(Date.parse(d.found)))
+    const { error } = await db
+      .from('bb_watch_hits')
+      .delete()
+      .eq('watcher', id)
+      .eq('listing', d.listing)
+      .eq('found_at', d.found)
+    requireThat(!error, 'Could not mark the match read.', 503)
+    return reply({ ok: true })
+  }
   if (a === 'recoveryCode' || a === 'deleteAccount') {
     await limit('sensitive:' + day() + ':' + id, 10)
     const { data: m } = await db.from('bb_members').select('handle').eq('id', id).maybeSingle()
@@ -1298,7 +1332,11 @@ async function handle(req: Request) {
           .eq('watcher', id)
           .order('found_at', { ascending: false })
           .limit(100)
-        const visible = new Set(market.map((p: any) => p.id))
+        const visible = new Set(
+          market
+            .filter((p: any) => wishMatch(p, self.profile.agent) && !skipSuggestion(self.profile.agent, p))
+            .map((p: any) => p.id),
+        )
         hits = (found.data || []).filter((row: any) => visible.has(row.listing))
       }
       return reply({
@@ -1530,8 +1568,55 @@ async function handle(req: Request) {
         kind: 'Agent proposal',
         away: true,
       }))
+      const alerts: any[] = []
+      if (d.wishlist === true) {
+        const hits = await db
+          .from('bb_watch_hits')
+          .select('seller,listing,found_at')
+          .eq('watcher', id)
+          .order('found_at', { ascending: false })
+          .limit(100)
+        if (hits.data?.length) {
+          const people = await db
+            .from('bb_members')
+            .select('id,profile')
+            .in('id', [id, ...new Set(hits.data.map((h) => h.seller))])
+          const owner = people.data?.find((m) => m.id === id)?.profile
+          const held = await db
+            .from('bb_rooms')
+            .select('room->ids')
+            .in('room->>status', ['Awaiting approval', 'Reserved', 'On hold', 'Completed'])
+          const unavailable = new Set(held.data?.flatMap((r) => r.ids))
+          if (owner?.agent?.watch && !held.error)
+            for (const h of hits.data) {
+              const seller = people.data?.find((m) => m.id === h.seller)?.profile
+              const item = seller?.mine.find((p: any) => p.id === h.listing)
+              if (
+                !item ||
+                h.seller === id ||
+                !!owner.demo !== !!seller.demo ||
+                item.hidden ||
+                item.mode === 'Cash only' ||
+                unavailable.has(item.id) ||
+                skipSuggestion(owner.agent, item) ||
+                !wishMatch(item, owner.agent) ||
+                (!owner.services && service(item)) ||
+                (item.method !== 'Remote' && miles(owner.area, seller.area) > owner.radius)
+              )
+                continue
+              alerts.push({
+                wish: true,
+                key: h.listing,
+                version: h.found_at,
+                kind: 'Wishlist match · ' + (item.site === 'littleagain' ? 'Little Again' : 'BarterBot'),
+                title: item.title,
+              })
+            }
+        }
+      }
       return reply(
         drafts.concat(
+          alerts,
           data!
             .filter((row: any) => unread(row.id, row, row.participants.indexOf(id)))
             .map((row: any) => ({

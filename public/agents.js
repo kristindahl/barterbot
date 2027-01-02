@@ -32,7 +32,7 @@ import {
   evaluateCounter,
   basisSchema,
   fitGuidance,
-  watchTerm,
+  wishMatch,
   defaultsForAgent,
 } from './matching.js'
 
@@ -722,7 +722,7 @@ export async function negotiate(me, target, prefs, update, signal) {
               value: p.value,
               category: p.cat,
               condition: p.condition?.slice(0, 30),
-              saved: prefs.wishes.includes(p.id) || !!watchTerm(p, agent.wishlist),
+              saved: prefs.wishes.includes(p.id) || !!wishMatch(p, agent),
               distanceMiles:
                 p.method === 'Remote' ? null : Math.round(miles(prefs.center || me.area, p.area)),
             })),

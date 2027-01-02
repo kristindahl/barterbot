@@ -8,6 +8,8 @@ export function lessons(agent) {
       ? [{ label: 'Keep my cash contribution below $' + m.below, remove: (n) => delete n.below }]
       : []),
     ...(m.patterns || []).map((rule, i) => ({
+      pattern: i,
+      prefer: rule.prefer,
       label: (rule.prefer ? 'Prioritize items like “' : 'Skip items like “') + rule.title + '”',
       remove: (n) => n.patterns.splice(i, 1),
     })),
@@ -20,6 +22,22 @@ export function lessons(agent) {
       remove: (n) => (n.less = n.less.filter((x) => x !== cat)),
     })),
   ]
+}
+export function flip(agent, index) {
+  const rule = lessons(agent)[Number(index)]
+  if (rule?.pattern == null) throw Error('Reopen your preferences.')
+  const memory = structuredClone(agent.memory)
+  memory.patterns[rule.pattern].prefer = !rule.prefer
+  return { ...agent, memory }
+}
+export function flipButton(rule, i) {
+  return rule.pattern == null
+    ? ''
+    : '<button type="button" class="wish-action" data-do="flip:' +
+        i +
+        '">' +
+        (rule.prefer ? 'Skip similar' : 'Prioritize similar') +
+        '</button>'
 }
 export function forget(agent, index) {
   const memory = structuredClone(agent.memory)

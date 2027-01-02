@@ -553,3 +553,122 @@ dialog.session .turns {
   max-height: none;
   overflow: visible;
 }
+.personal,
+.wish-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.personal {
+  margin: 18px 0 12px;
+  padding: 18px 20px;
+  background: #fff6cd;
+  border-radius: 12px;
+  line-height: 1.5;
+}
+[data-site='littleagain'] .personal {
+  background: #e5effa;
+}
+.personal > div {
+  flex: 1 1 285px;
+}
+button.wish-action {
+  font: inherit;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  color: var(--blue, var(--ink));
+  background: transparent;
+  border: 0;
+  padding: 9px 3px;
+  min-height: 40px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+button.wish-action.filled {
+  background: var(--blue, var(--ink));
+  color: white;
+  text-decoration: none;
+  padding: 12px 18px;
+  border-radius: 8px;
+}
+button.wish-action.remove {
+  color: #a2372b;
+}
+.wish-tip {
+  margin: 0 0 22px;
+  overflow-wrap: anywhere;
+  padding: 10px 2px;
+  font-size: 15px;
+}
+.wish-tip summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.wish-tip p {
+  margin: 12px 0 0;
+}
+.wish-board {
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.wish-board p {
+  font-size: 15px;
+  margin: 4px 0 12px;
+}
+.wish-board small {
+  display: block;
+  letter-spacing: normal;
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--ink);
+  opacity: 0.78;
+}
+.wish-group {
+  margin: 20px 0;
+  padding: 12px 0 0;
+  border-top: 1px solid #8885;
+}
+.wish-group h3 {
+  font-size: 21px;
+  margin: 0;
+}
+.wish-group > p {
+  margin: 10px 0;
+}
+.wish-result {
+  display: flex;
+  gap: 14px;
+  margin-top: 18px;
+}
+.wish-result img {
+  width: clamp(64px, 20%, 105px);
+  height: auto;
+  aspect-ratio: 1;
+  align-self: flex-start;
+  object-fit: cover;
+  border-radius: 8px;
+}
+.wish-result a {
+  display: block;
+  margin: 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--blue, var(--ink));
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.wish-result p {
+  margin: 3px 0;
+  font-size: 14px;
+}
+.wish-result > div {
+  min-width: 0;
+}
+.memory-row,
+.agent-layout .row:has(.wish-action) {
+  flex-wrap: wrap;
+}
