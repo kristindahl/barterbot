@@ -394,7 +394,7 @@ export async function negotiate(me, target, prefs, update, signal) {
       return checkedFits.get(key)
     })
   const style = styleGuide[agent.style] || styleGuide.Balanced
-  guestPreview = !!prefs.guestPreview && !customRouter()
+  guestPreview = !!prefs.guestPreview
   fallback = !guestPreview && !settings.routerOverride && Date.now() < gatewayPausedUntil
   native = false
   trace.events.length = 0

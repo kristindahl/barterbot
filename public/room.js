@@ -1,3 +1,4 @@
+import { blockMember, pickup } from './safety.js'
 import { similarItem } from './matching.js'
 import { teach, rememberSimilar } from './learning.js'
 import { byline, reputationPanel, tagPicker } from './reputation.js'
@@ -20,6 +21,8 @@ function display({ room: r, seat }) {
   }
   if (
     r.version === version &&
+    r.contactClosed === state?.r.contactClosed &&
+    JSON.stringify(r.blockedSeats) === JSON.stringify(state?.r.blockedSeats) &&
     r.detailState === state?.r.detailState &&
     JSON.stringify(r.reputations) === JSON.stringify(state?.r.reputations) &&
     JSON.stringify(r.reviewed) === JSON.stringify(state?.r.reviewed) &&
@@ -28,7 +31,7 @@ function display({ room: r, seat }) {
     return
   state = { r, seat, open: r.reviewUntil > Date.now() }
   version = r.version
-  $('#send button').disabled = !!r.closed
+  $('#send button').disabled = !!r.closed || !!r.contactClosed
   adjustment = r.adjustment || 0
   const name = (k) => esc(r.names[k]),
     waiting = r.status === 'Awaiting approval',
@@ -75,7 +78,7 @@ function display({ room: r, seat }) {
         '<p>All participants must approve by <strong>' +
         new Date(r.expires || r.time + 172800000).toLocaleString() +
         '</strong>. After that, the listings are released.</p>'
-    if (waiting)
+    if (waiting && !r.contactClosed)
       controls +=
         (r.cash
           ? '<p>The seller must accept the offer. No money has changed hands through BarterBot.</p>'
@@ -116,7 +119,7 @@ function display({ room: r, seat }) {
     controls =
       '<p>Approval took longer than 48 hours. The listings have been released. Start a new offer to try again.</p>'
   if (r.closed) controls = '<p>This room closed when a member deleted their account.</p>'
-  $('#send').hidden = !!r.closed
+  $('#send').hidden = !!r.closed || !!r.contactClosed
   if (!r.closed && done) {
     const remaining = r.names.length - 1 - (r.reviewed?.length || 0)
     controls += state.open
@@ -136,7 +139,7 @@ function display({ room: r, seat }) {
       '</div>'
   }
   const keep = $('#detail-answer')?.value
-  if (!r.closed && r.detailState) {
+  if (!r.closed && !r.contactClosed && r.detailState) {
     const waiting = r.detailState === 'Waiting for details'
     const examples = {
       dimensions: '45 inches wide',
@@ -164,7 +167,17 @@ function display({ room: r, seat }) {
     else controls += '<p>This question is closed. You can still chat below.</p>'
     controls += '</div>'
   }
-  if (!r.closed) controls += btn('reportRoom', 'Report a participant')
+  if (!r.closed) {
+    if (r.contactClosed)
+      controls =
+        '<p class="trade-warning">Contact is unavailable. You can still report a concern and manage an existing handoff.</p>' +
+        controls
+    else if (r.window && (reserved || waiting)) controls += pickup
+    controls += btn('reportRoom', 'Report a participant')
+    controls += r.names
+      .map((_, i) => (i === seat || r.blockedSeats?.includes(i) ? '' : btn('block:' + i, 'Block ' + name(i))))
+      .join('')
+  }
   $('#terms').innerHTML = '<h2>' + esc(r.status) + '</h2>' + intro + extra + rows + controls
   if (keep && $('#detail-answer')) $('#detail-answer').value = keep
   $('#conversation').innerHTML =
@@ -257,6 +270,15 @@ document.onclick = async (e) => {
     const value = $('#detail-answer')?.value.trim()
     if (!value) return $('#detail-answer')?.focus()
     return act('answerDetail', value)
+  }
+  if (action?.startsWith('block:')) {
+    const subject = Number(action.split(':')[1])
+    try {
+      if (await blockMember({ token, subject }, state.r.names[subject])) await refresh()
+    } catch (e) {
+      error(e)
+    }
+    return
   }
   if (action === 'review' || action === 'reportRoom') return feedback(action)
   if (action === 'dismiss') return document.querySelector('dialog').close()

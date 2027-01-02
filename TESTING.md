@@ -34,6 +34,12 @@ Optionally put `ratings.json` next to each input. Use an array of objects with `
 | durable.mjs, gateway.mjs, meter.mjs | Matching fairness, backup integrity and recovery, provider responses, quota, metering and budget cutoffs. |
 | reference.mjs | Optional independent network fetch and local execution using the published graph. |
 
+## Mobile and member safety checks
+
+Run the normal suite with Chrome. `tests/e2e/trust.mjs` checks horizontal overflow at 320, 390 and 768 CSS pixels, including the open dialog. It exercises Little Again sign-in, agent settings, listing details, a private report and a block, then unblocks on BarterBot and blocks again in a room. Both sites exercise photo selection and private rooms. The API cases cover reciprocal visibility, public catalog access, blocked approvals, withdrawal, retained history, attempts to bypass a block through profile edits, and scheduled matching.
+
+`tests/e2e/family.mjs` chooses voices, inspects the conversation and connection evidence at phone width and retries the Sunday counteroffer. `tests/agent.mjs` checks guest execution with a custom provider configured. Set `BB_SNAPSHOTS` to an existing directory to keep the layout captures. These are desktop Chrome viewport checks. Physical phones, virtual keyboards, VoiceOver and TalkBack still need hands-on testing.
+
 ## Isolation and limits
 
 Browser traffic goes through Playwright routing. The app loads from local files under a temporary origin. Browser contexts use a dead proxy as a fallback and block service workers. The local adapter runs the market handler against disposable PostgreSQL in PGlite. It loads the application SQL from all eight migrations, omitting hosted bucket provisioning and scheduling. The tests simulate Supabase Auth, OAuth providers, file storage, inference, billing and scheduled triggers. They do not need production keys. Do not point a manually served copy of the site at this suite. The normal client configuration uses production services.

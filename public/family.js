@@ -1,5 +1,6 @@
 import { manageWish, personal } from './wishlist.js'
 import { flip, flipButton } from './learning.js'
+import { safetyAction, warning, listingReport, checkListing, publishNote } from './safety.js'
 import { showImporter } from './demo-access.js'
 import {
   recap,
@@ -230,7 +231,8 @@ function guide() {
       <li><h2>While you’re away</h2><p>Opt in under <b>My agent</b> to let your agent find swaps and negotiate while you’re signed out. You decide which offers to send.</p></li>
     </ol>
     <section><h2>Example trades</h2>
-    <p>Post once. With your permission, your browser can run both sites’ agents to find a swap on ${peer.brand}. Try it with demo listings and simple rules. No offer goes out.</p>
+    <p>Each marketplace publishes instructions other agents can read. Choose a listing and a voice. With your permission, your browser runs both sites’ agents so they can work out a swap without you posting twice.</p>
+    <p>These examples use demo listings and local rules. No sign-in, charges or offers.</p>
     ${[...examples]
       .map(([id, pair]) => {
         const here = market.find((p) => p.demo && p.title === pair[local.name])
@@ -240,6 +242,15 @@ function guide() {
     ${little ? '' : '<a href="./#how">More about trading on BarterBot →</a>'}
   </div>`
 }
+// Public demo items only. These saved words came from a signed-out demo run.
+// They are kept separate from the fresh, rule-based conversation.
+const recording = `<details class="field-record"><summary>Read a recorded AI negotiation</summary>
+<p>In a recorded test, one owner listed baby board books on BarterBot. Another listed books about trucks and trains on Little Again. Both owners were signed out.</p>
+<p><b>BarterBot · Saturday morning</b><br>“We’re $5 apart, but how about a straight swap?”</p>
+<p><b>Little Again · Counteroffer</b><br>“Can we do weekday evening?”</p>
+<p><b>BarterBot · Back to the owner</b><br>“We can do local pickup then.”</p>
+<small>The opening used standard wording. The model wrote both replies. The result was a private draft with no cash due.</small></details>`
+let sampleVoice = 'Friendly'
 function exampleConsent(id) {
   const pair = examples.get(id)
   if (!inGuide() || !pair) return
@@ -247,6 +258,10 @@ function exampleConsent(id) {
     'Example trade',
     `<p>Imagine you have <b>${esc(pair.names[local.name].toLowerCase())}</b> on ${local.brand}. A family on ${peer.brand} has <b>${esc(pair.names[peer.name].toLowerCase())}</b> and wants what you have.</p>
     <p>${pair.pickup ? 'In this example, you’re only free on Saturday morning. Can your agent find a pickup time that works for both families?' : 'Can the agents agree on a fair swap and a pickup time?'}</p>
+    <fieldset class="try-voice"><legend>Choose your agent’s voice</legend>
+      ${voices.map((v) => `<label><input type="radio" name="sampleVoice" value="${v}" ${sampleVoice === v ? 'checked' : ''}>${v}</label>`).join('')}
+    </fieldset>
+    <p class="practice-note">Your browser will run agents from both sites using local rules. No sign-in or AI credits required.</p>
     <p class="practice-note">This example checks public listings at <a href="${peer.origin}" target="_blank" rel="noreferrer">${peer.brand} ↗</a> in your browser. Your account stays private. No offer will be sent.</p>
     <div class="actions">${btn('practice:' + id, 'Connect & run example')}${btn('close', 'Cancel', 'plain')}</div><div id="practice-status" role="status"></div>`,
   )
@@ -254,6 +269,7 @@ function exampleConsent(id) {
 async function practice(id, flexible = false) {
   const pair = examples.get(id)
   if (!inGuide() || !pair) return
+  sampleVoice = $('input[name=sampleVoice]:checked')?.value || sampleVoice
   const status = $('#practice-status')
   $('#error').textContent = ''
   status.textContent = 'Checking both catalogs…'
@@ -294,7 +310,8 @@ function item(p, offered) {
           : `<p>List a children’s item on ${local.brand} first.</p>${little ? btn('post', 'List an item') : '<a class="solid" href="./">Go to BarterBot</a>'}`
   show(
     p.title,
-    `${little && p.photos.length > 1 ? gallery(p) + '<div>' : '<div class="detail">' + picture(p)}<div><b>$${p.value} · ${esc(p.condition)}</b><p>${esc(p.name)}<br>${esc(p.area)}<br>${esc(p.size)}</p></div></div><p>${esc(p.desc)}</p><p><b>Looking for</b> ${esc(p.want)}</p>${message}${action}`,
+    `${little && p.photos.length > 1 ? gallery(p) + '<div>' : '<div class="detail">' + picture(p)}<div><b>$${p.value} · ${esc(p.condition)}</b><p>${esc(p.name)}<br>${esc(p.area)}<br>${esc(p.size)}</p></div></div><p>${esc(p.desc)}</p><p><b>Looking for</b> ${esc(p.want)}</p>${warning(p, list())}${message}${action}
+ ${u && !p.sample ? '<div class="listing-help">' + btn('report-item:' + p.id, 'Report listing', 'plain') + btn('block:' + p.id, 'Block member', 'plain') + '</div>' : ''}`,
   )
 }
 async function run(data) {
@@ -305,13 +322,12 @@ async function run(data) {
   return runPair(me, other, false)
 }
 // The example stays in the initiating owner's perspective. Positive adjustment means they pay.
-function exampleResult(pair, me, other, result, opening, counter, audit) {
+function exampleResult(pair, me, other, result, opening, counter) {
   const side = (label, site, item) => `<section>
     <h3>${label}</h3>${picture(item)}
     <strong>${esc(pair.names[site.name])}</strong>
     <span>$${esc(item.value)} on ${site.brand}</span>
   </section>`
-  const proof = new URLSearchParams(location.search).get('trace') === '1' ? audit : ''
   const rescheduled = pair.pickup && opening && counter && opening.window !== counter.window
   if (!result && rescheduled && !pair.availability.includes(counter.window)) {
     return `<div class="swap-sides">
@@ -327,10 +343,10 @@ function exampleResult(pair, me, other, result, opening, counter, audit) {
     <p>Sunday was outside your availability, so your agent declined the counteroffer.</p>
     <p class="practice-note">No offer was sent. What if you could meet on Sunday too?</p>
     ${btn('retry:cotton', 'Try again with Sunday')}
-    <div id="practice-status" role="status"></div>${proof}`
+    <div id="practice-status" role="status"></div>`
   }
   if (!result) {
-    return `<h3>No swap this time</h3><p>The agents couldn’t agree on terms for both families. Each family keeps its item. No offer was sent.</p>${btn('close', 'Done')}${proof}`
+    return `<h3>No swap this time</h3><p>The agents couldn’t agree on terms for both families. Each family keeps its item. No offer was sent.</p>${btn('close', 'Done')}`
   }
   const { adjustment: d, window: time } = result
   const cash =
@@ -353,13 +369,15 @@ function exampleResult(pair, me, other, result, opening, counter, audit) {
     <div class="swap-pickup"><strong>${esc(cash)}</strong><span>Proposed pickup · ${esc(time)}</span></div>
     <p>${esc(why)}</p>
     <p class="practice-note">No offer was sent. In a real swap, both owners must approve before meeting.</p>
-    ${btn('close', 'Done')}${proof}`
+    ${btn('close', 'Done')}`
 }
 async function runPair(me, other, example) {
   const preview = !!example
   const partner = preview || remote ? peer : null
   const first = { ...me, owner: 0, area: preview ? me.area : u.area, floor: preview ? 0 : me.floor }
-  const agent = !preview ? u.agent || defaultsForAgent() : { ...defaultsForAgent(), cash: true, cap: 40 }
+  const agent = !preview
+    ? u.agent || defaultsForAgent()
+    : { ...defaultsForAgent(), voice: sampleVoice, cash: true, cap: 40 }
   const prefs = {
     agent,
     guestPreview: !!preview,
@@ -402,9 +420,11 @@ async function runPair(me, other, example) {
         model: 'Listing search',
       }
   if (entry) await record(entry)
+  const exchange = []
   let opening, counter
   const log = (e) => {
     if (preview) {
+      if (e.decision) exchange.push(e)
       if (e.decision === 'offer') opening = e
       if (e.decision === 'counter' && e.counterWindow) counter = { window: e.counterWindow }
       return
@@ -450,7 +470,18 @@ async function runPair(me, other, example) {
    <p>${esc(router())} · ${trace.events.filter((e) => e.kind === 'model_call' && e.phase === 'start').length} model requests</p></details>`
   if (preview) {
     $('#engine').remove()
-    $('#result').innerHTML = exampleResult(example, me, other, result, opening, counter, audit)
+    const advanced = new URLSearchParams(location.search).get('trace') === '1'
+    const proof = advanced ? audit : audit.replace('Agent activity', 'How the sites connected')
+    const steps = exchange
+      .map(
+        (e) =>
+          `<li class="${e.owner ? 'peer' : 'ours'}"><strong>${e.owner ? peer.brand : local.brand + ' · ' + sampleVoice} · ${esc(e.label)}</strong><p>${esc(e.text)}</p>${e.terms ? '<small>' + esc(e.terms) + '</small>' : ''}</li>`,
+      )
+      .join('')
+    $('#result').innerHTML =
+      exampleResult(example, me, other, result, opening, counter) +
+      `<div class="exchange-proof"><details class="real-rounds"><summary>Read the conversation · ${sampleVoice}</summary><ol>${steps}</ol><small>Run in this browser with local rules.</small></details>
+      ${proof}${recording}</div>`
     dialog.scrollTop = 0
     return
   }
@@ -521,7 +552,7 @@ function memberMenu() {
       ${btn('my-ratings', 'My ratings and reviews', 'plain')}
       ${btn('preferences', 'Agent settings', 'plain')}
       ${btn('notices', 'Notifications', 'plain')}
-      ${btn('security', 'Account access and deletion', 'plain')}
+      ${btn('blocks', 'Blocked members', 'plain')}${btn('security', 'Account access and deletion', 'plain')}
       <a id="import-tool" hidden href="./import.html">Import demo accounts</a>
     </div><p class="practice-note">One account for Little Again and BarterBot. Changes apply to both sites.</p>
     ${btn('logout', 'Sign out', 'line')}`,
@@ -804,7 +835,7 @@ function post(p) {
       .join('')
   show(
     p ? 'Edit listing' : 'List an item',
-    `<form id="post" data-id="${p?.id || ''}">
+    `<form id="post" data-id="${p?.id || ''}">${publishNote}
     <label>Photos<input type="file" accept="image/jpeg,image/png,image/webp" name="image" multiple></label>
     <div id="photo-strip"></div>
     <small>Up to six photos. The first is your cover. Leave children and personal details out of photos.</small>
@@ -1254,6 +1285,10 @@ async function wishesPanel(key, arg, data) {
 }
 async function click(id) {
   const [key, arg, target] = id.split(':')
+  if (u && ['block', 'blocks', 'unblock'].includes(key))
+    return safetyAction(key, arg, show, 'line', (id) => list().find((p) => p.id === id))
+  if (u && key === 'report-item')
+    return show('Report listing', listingReport(list().find((p) => p.id === arg)))
   if (little && u) {
     if (['wish-board', 'wish-edit', 'wish-toggle', 'wish-remove'].includes(key)) return wishesPanel(key, arg)
     if (key === 'flip') return save({ agent: flip(settings(), arg) })
@@ -1427,6 +1462,18 @@ async function click(id) {
 async function submit(form) {
   const data = Object.fromEntries(new FormData(form))
   switch (form.id) {
+    case 'safety-report': {
+      const p = list().find((p) => p.id === form.dataset.item)
+      await request({
+        action: 'reportListing',
+        owner: p.owner,
+        listing: p.id,
+        reason: data.reason,
+        details: data.details,
+      })
+      dialog.close()
+      return notice('Report sent privately to the marketplace operator.')
+    }
     case 'wish-entry':
       return wishesPanel('wish-save', form.dataset.index, data)
     case 'quick-setup':
@@ -1511,6 +1558,7 @@ async function submit(form) {
       if (+fields.floor > +fields.value) throw Error('Your minimum cannot exceed your trade value.')
       const original = form.dataset.id ? owned(form.dataset.id, true) : null
       if (!form.photos.length) throw Error('Add at least one photo.')
+      if (!checkListing(fields, u.mine, original?.id)) return
       const photos = []
       for (const src of form.photos) photos.push(await uploadImage(src))
       const p = {

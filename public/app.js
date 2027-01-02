@@ -1,5 +1,6 @@
 import { manageWish, personal } from './wishlist.js'
 import { flip, flipButton } from './learning.js'
+import { safetyAction, warning, checkListing, publishNote } from './safety.js'
 import { showImporter } from './demo-access.js'
 import {
   recap,
@@ -793,7 +794,7 @@ function how() {
  <div><p>List once. If the right toy is on Little Again, your browser can run agents from both sites with your permission. Each site publishes a guide the other can read, so you can compare offers without copying your listing.</p>
  <a href="./family.html#how-alphabet">Spring clothes for alphabet blocks <span aria-hidden="true">→</span></a>
  <a href="./family.html#how-cotton">When pickup times clash <span aria-hidden="true">→</span></a>
- <small>These examples use matching rules and demo listings. No offers are sent.</small></div></section>
+ <small>Choose your agent’s voice and watch both sites negotiate in your browser. Try it without an account. The examples use local rules and demo listings. No offer is sent.</small></div></section>
  <section class="about-answers"><div><div class="overline">Good to know</div><h2>Before you trade</h2></div>
  <div>${[
    [
@@ -958,6 +959,7 @@ function detail(p) {
  <div class="callout">${cashOnly(p) ? 'Cash only' : (p.want === 'Open to offers' ? 'Open to trades' : 'Looking for ' + esc(p.want)) + (p.price ? ' or ' + money(p.price) + ' cash' : '')}</div>
  <p>${esc(p.desc)}</p>${service(p) ? `<p>${esc(p.specialty)} · ${p.experience} years of experience<br>${esc(p.turnaround)}${p.revisions !== undefined ? ' · ' + p.revisions + ' revisions' : ''}</p>${external(p.url)}` : '<p>' + esc([p.brand, p.method].filter(Boolean).join(' · ')) + '</p>'}
  ${b('seller:' + p.id, avatar(p.owner) + '<span>' + esc(person(p)) + (p.reputation ? '<small>' + byline(p.reputation, cashOnly(p) ? 'seller' : 'trader') + '</small>' : '') + '</span>' + i('right', 16), 'seller')}
+ ${!mine ? warning(p, market) : ''}${signed && !mine && !p.sample ? b('block:' + p.id, 'Block member', 'plain') : ''}
  ${!mine && !p.sample ? pair(b('reviews:' + p.id, 'Ratings & reviews', 'outline'), b('report:' + p.id, 'Report listing', 'plain')) : ''}
  ${p.sample ? '<small>Demo listing. This fictional item can’t receive messages or offers.</small>' : !mine ? b('thread:' + p.id, i('chat') + 'Message owner', 'outline wide') : ''}
  ${!mine && !p.sample && p.price && available(p) ? b('cash:' + p.id, 'Offer cash · ' + money(p.price), cashOnly(p) ? 'primary wide' : 'outline wide') : ''}
@@ -1008,7 +1010,7 @@ function account() {
     `<div class="seller">${avatar(0)}<h2>${esc(u.name)}</h2></div><small>@${esc(handle)}</small>${privateEmail()}<p>${esc(u.bio)}</p>${external(u.url)}
  <div class="thumbs">${u.portfolio.map((n) => img(n)).join('')}</div>
  ${b('my-ratings', 'My ratings & reviews', 'outline wide gap')}${b('profile', 'Edit profile and portfolio', 'outline wide gap')}${b('saved', 'Saved listings', 'outline wide gap')}
- ${b('agent', 'My agent & trade preferences', 'outline wide gap')}${b('protocol', i('pulse') + 'Open Agentic Web', 'outline wide gap')}${b('security', 'Account access and deletion', 'outline wide gap')}<a id="import-tool" hidden class="outline wide gap" href="./import.html">Import demo accounts</a>${b('logout', 'Sign out', 'wide gap')}`,
+ ${b('agent', 'My agent & trade preferences', 'outline wide gap')}${b('protocol', i('pulse') + 'Open Agentic Web', 'outline wide gap')}${b('blocks', 'Blocked members', 'outline wide gap')}${b('security', 'Account access and deletion', 'outline wide gap')}<a id="import-tool" hidden class="outline wide gap" href="./import.html">Import demo accounts</a>${b('logout', 'Sign out', 'wide gap')}`,
   )
   showImporter($('#import-tool'))
 }
@@ -1397,7 +1399,7 @@ function editor(p = {}) {
   files = [...(p.photos || [])]
   modal(
     p.id ? 'Edit listing' : 'Create listing',
-    `<form id="editor">
+    `<form id="editor">${publishNote}
  ${p.id ? '' : '<div class="between"><small id="draft-note" role="status">' + (privateDraft ? 'Private draft · ' + (dirty ? 'Waiting to save' : 'Saved') : 'Drafts save privately as you type') + '</small>' + b('discard', 'Discard draft', 'later') + '</div>'}
  ${upload()}${field('title', 'Listing title', p.title, 'required maxlength="70" placeholder="E.g. Solid oak writing desk"')}
  ${select('cat', 'Category', categories, p.cat)}
@@ -1969,6 +1971,14 @@ document.addEventListener('click', async (e) => {
   if (a === 'delete-account') return security(true)
   if (a === 'my-ratings') return reviews()
   if (a === 'reviews') return reviews(p)
+  if (signed && ['block', 'blocks', 'unblock'].includes(a)) {
+    try {
+      await safetyAction(a, k, modal, 'outline', get)
+    } catch (err) {
+      toast(err.message)
+    }
+    return
+  }
   if (a === 'report') return signed ? reportListing(p) : auth()
   if (a === 'example') return example()
   if (a === 'social') return social(k)
@@ -2386,6 +2396,7 @@ document.addEventListener('submit', async (e) => {
         d.want = ''
       }
       if (+d.floor > +d.value) throw Error('Minimum value can’t exceed your estimate.')
+      if (!checkListing(d, u.mine, editing)) return
       form.inert = true
       try {
         if (!editing) {

@@ -14,6 +14,7 @@ const files = [
   'e2e/family',
   'e2e/member',
   'e2e/wishlist',
+  'e2e/trust',
   'e2e/partner',
   'e2e/clarification',
 ]

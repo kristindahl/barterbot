@@ -250,9 +250,11 @@ assert.equal(await run(cheap, { ...prefs, market: [higher] }), null)
 assert.equal(savedEvents.at(-2).decision, 'decline')
 rejectItem = false
 const calls = prompts.length
+setRouter('https://router.example/v1', 'fixture-model', 'private-fixture')
 const guest = await run({ ...desk, floor: 300 }, { ...prefs, market: [coffee, bike], guestPreview: true })
 assert.deepEqual(guest.ids, ['d', 'b', 'e'])
 assert.equal(guest.round, 2)
+setRouter()
 assert.equal(prompts.length, calls)
 console.log(
   'Passed private constraints, direct and 3-way routes, counteroffers, site actions, peer consent, custom router isolation, exact selection, invalid graph, origin and budget checks.',

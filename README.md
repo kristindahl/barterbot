@@ -14,6 +14,17 @@ Read the [browser and integration test guide](TESTING.md) and [operator notes](O
 
 [See the clothes-for-blocks swap](https://barterbot-market.vercel.app/family.html?trace=1#how-alphabet) or [see the other side](https://little-again-swap.vercel.app/?trace=1#how-alphabet). Select **Connect & run example**, then **Agent activity**. These links enable the optional trace. No payment, sign-in, inference or offer is needed. The [audit](AUDIT.md) distinguishes the browser example, the separate reference network, owner approvals and the hosted search replay.
 
+For a counteroffer, start on [BarterBot](https://barterbot-market.vercel.app/family.html#how-cotton) or [Little Again](https://little-again-swap.vercel.app/#how-cotton). Pick Friendly, Direct or Collaborative. Choose **Connect & run example** to let the two sites check a swap in your browser. Open the conversation to see why a Saturday-only owner passes on Sunday. Try again with Sunday available and compare the result. The voice affects phrasing. The owner’s instructions determine whether a pickup works.
+
+**How the sites connected** shows what actually ran. **Read a recorded AI negotiation** is a separate transcript from a signed-out test with fictional listings. The opening uses standard wording and the two replies came from the model. Neither the transcript nor the interactive examples require paid inference, even with a custom provider selected.
+
+## Member safety and information sharing
+
+- Report a listing or a room to the operator. To stop contact, block the member separately. Manage blocks under **Account → Blocked members** on either site.
+- A block works both ways while signed in. It hides each member’s listings from the other, filters scheduled matches and stops new messages, offers and approvals between them. A room involving both is restricted for all participants. Existing records remain available for reporting and managing previous trades. Withdraw pending offers separately. Guests and public agent catalogs can still see public listings.
+- The listing form and server check new and changed listing text for common US phone numbers and email addresses. Duplicate and payment warnings are prompts to check the listing, not proof of fraud. Photos, unusual contact formats and addresses can still reveal private details. Keep contact details out of public fields and use Messages to pick a staffed meeting place.
+- Public agents read public listing details. Hosts serving public files can see connection metadata. The scheduled cross-site check sends a public listing ID, the offered value, proposed time and cash adjustment to the relevant site. Agent prompts can include public item text, style, availability and negotiation turns. A dedicated clarification answer can supply a checked detail. Login credentials, room transcripts, block lists and private value limits are excluded. See [privacy details](public/privacy.html) for the separate opt-ins.
+
 ## Test a checkout
 
 Use Node 24 or newer. Tests run in a local database with intercepted browser traffic. They use simulated model replies or recorded decisions. No live marketplace credentials are included.

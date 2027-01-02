@@ -502,7 +502,10 @@ test('Examples stay in How it works on both origins and never create offers', as
         const all = await loc('.card').count()
         const fictional = await demos.count()
         assert(fictional > 0)
-        assert.doesNotMatch(await loc('body').innerText(), /Listings marked Demo|See how agents trade across both sites/)
+        assert.doesNotMatch(
+          await loc('body').innerText(),
+          /Listings marked Demo|See how agents trade across both sites/,
+        )
         await hide.check()
         assert.equal(await loc('.card').count(), all - fictional)
         assert.equal(await loc('#total').innerText(), String(all - fictional))
@@ -524,7 +527,10 @@ test('Examples stay in How it works on both origins and never create offers', as
         await click('about')
       } else {
         await go()
-        assert.doesNotMatch(await loc('body').innerText(), /Listings marked Demo|See how agents trade across both sites/)
+        assert.doesNotMatch(
+          await loc('body').innerText(),
+          /Listings marked Demo|See how agents trade across both sites/,
+        )
         assert.equal(await loc('[data-do=example], a[href*="#how-"]').count(), 0)
         await click('how')
         await loc('a[href="./family.html#how-alphabet"]').click()
@@ -549,9 +555,29 @@ test('Examples stay in How it works on both origins and never create offers', as
       assert.deepEqual(contacted, [])
       for (const id of ['alphabet', 'cotton']) {
         await click('example:' + id)
+        const voice = id === 'cotton' ? 'Collaborative' : little ? 'Direct' : 'Friendly'
+        await loc('input[name=sampleVoice][value="' + voice + '"]').check()
         await click('practice:' + id)
         await loc('#result:not(:empty),#error:not(:empty)').waitFor()
         assert.equal(await loc('#error').innerText(), '')
+        assert((await loc('.real-rounds summary').innerText()).includes(voice))
+        await loc('.real-rounds summary').click()
+        assert((await loc('.real-rounds li').count()) >= 2)
+        await loc('.exchange-proof .activity summary').click()
+        assert.match(await loc('.exchange-proof .activity').innerText(), /0 model requests/)
+        await loc('.field-record summary').click()
+        assert.match(await loc('.field-record').innerText(), /standard wording/)
+        await page.setViewportSize({ width: 320, height: 800 })
+        assert(await loc('dialog').evaluate((el) => el.scrollWidth <= el.clientWidth))
+        if (process.env.BB_SNAPSHOTS)
+          await loc('.real-rounds').screenshot({
+            path: process.env.BB_SNAPSHOTS + '/proof-' + little + '-' + id + '.png',
+          })
+        await page.setViewportSize({ width: little ? 375 : 1220, height: 880 })
+        await loc('.real-rounds summary').click()
+        await loc('.exchange-proof .activity summary').click()
+        await loc('.field-record summary').click()
+        await loc('dialog').evaluate((el) => (el.scrollTop = 0))
         if (id === 'cotton') {
           const failed = await loc('#result').innerText()
           assert.match(failed, /Your agent walked away/)

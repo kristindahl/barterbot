@@ -861,3 +861,37 @@ header.guide-header {
     margin: 10px 0;
   }
 }
+
+/* The example uses real network calls and local decisions. */
+dialog .try-voice {
+  margin: 18px 0;
+  border: 0;
+  padding: 0;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+dialog .try-voice legend {padding: 0; font-weight:700; margin-bottom:8px}
+dialog .try-voice label {
+  flex:1 0 auto;display:flex; align-items:center;justify-content:center;gap:7px;
+  border:1px solid var(--line);border-radius:9px;padding:10px 12px;min-height:44px;
+  font-size:14px;cursor:pointer;margin:0;background:#fff;color:var(--ink)
+}
+dialog .try-voice label:has(:checked){border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);background:#fff3bf}
+[data-site="littleagain"] dialog .try-voice label:has(:checked){background:#e3efff}
+dialog .try-voice input[type="radio"] {width:16px;height:16px;margin:0;accent-color:var(--ink)}
+.exchange-proof {margin-top:20px; text-align:left;overflow-wrap:anywhere}
+.exchange-proof details {margin:0;padding:0 0 6px;border-top:1px solid var(--line)}
+.exchange-proof summary{padding:14px 0;cursor:pointer;font-size:15px;font-weight:700}
+.exchange-proof .real-rounds ol{list-style:none;padding:0;margin:0}
+.exchange-proof .real-rounds li{margin:0 10% 10px 0;border-radius:10px;background:#ecebe8;padding:12px}
+.exchange-proof .real-rounds li.ours{margin:0 0 10px 10%;background:#fff2b9}
+[data-site=littleagain] .exchange-proof .real-rounds li.ours{background:#e4effa}
+.exchange-proof .real-rounds li p{margin:6px 0}
+.exchange-proof .real-rounds strong,.exchange-proof small{font-size:13px;font-weight:600;letter-spacing:normal}
+@media(max-width:520px){
+ dialog .try-voice label{padding:10px 6px;font-size:13px;gap:4px}
+ dialog input:not([type="checkbox"],[type="radio"]),dialog textarea, dialog select{font-size:16px;max-width:100%}
+ dialog .actions{flex-wrap:wrap}
+}

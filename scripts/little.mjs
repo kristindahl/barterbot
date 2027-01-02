@@ -8,7 +8,7 @@ const copy = async (s, d = s) =>
     filter: (p) => !p.endsWith('agent-runner.bundle.js') && !p.endsWith('.DS_Store'),
   })
 await mkdir(out + '/public', { recursive: true })
-for (const n of 'fonts runtime agents.js exchange.js wishlist.js review.js social.js matching.js areas.js semantic.js learning.js reputation.js room.js brief.css style.css family.js family.css shop.js shop.css partner.js photo.js credits.html terms.html privacy.html'.split(
+for (const n of 'fonts runtime agents.js exchange.js wishlist.js safety.js review.js social.js matching.js areas.js semantic.js learning.js reputation.js room.js brief.css style.css family.js family.css shop.js shop.css partner.js photo.js credits.html terms.html privacy.html'.split(
   ' ',
 ))
   await copy('public/' + n)

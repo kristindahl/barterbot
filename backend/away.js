@@ -56,7 +56,10 @@ function interest(a, b) {
   )
 }
 // Legacy opt-ins covered BarterBot only. Little Again needs its own affirmative choice.
+const blockedPair = (entries) =>
+  entries.some(({ m }) => entries.some(({ m: other }) => m.profile.blocked?.includes(other.id)))
 export function sameSitePair(entries) {
+  if (blockedPair(entries)) return false
   if (entries.length !== 2 || entries[0].p.site !== entries[1].p.site) return false
   return entries.every(({ m, p }) => {
     const a = m.profile.agent
@@ -73,6 +76,7 @@ export function sameSitePair(entries) {
 export function partnerPair(entries) {
   return (
     entries.length === 2 &&
+    !blockedPair(entries) &&
     entries.filter((e) => e.p.site === 'littleagain').length === 1 &&
     entries.every(
       ({ m, p }) =>

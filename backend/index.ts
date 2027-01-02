@@ -14,6 +14,7 @@ import {
   affinity,
   mismatch,
   wishMatch,
+  hasContact,
   skipSuggestion,
 } from './matching.js'
 import { pairs, packet, outcome, partnerPair, sameSitePair } from './away.js'
@@ -401,6 +402,76 @@ async function recover(d: any, req: Request) {
     await db.from('bb_recovery').insert({ member, digest: hash })
     throw reply({ error: 'Password reset failed. Try a different password.' }, 400)
   }
+  return reply({ ok: true })
+}
+// Keep the list private. Changing the member revision also invalidates in-flight job snapshots.
+function disconnected(members: any[]) {
+  return members.some((m) => members.some((other) => m.profile.blocked?.includes(other.id)))
+}
+async function restrictions(who: string, participants?: string[]) {
+  const query = db.from('bb_members').select('id,profile->blocked')
+  const { data, error } = await (participants
+    ? query.in('id', [...new Set([who, ...participants.filter(uuid)])])
+    : query)
+  requireThat(!error && data, 'Could not check contact settings.', 503)
+  const mine = data!.find((m) => m.id === who)?.blocked || []
+  const denied = new Set([...mine, ...data!.filter((m) => m.blocked?.includes(who)).map((m) => m.id)])
+  return {
+    mine,
+    denied,
+    locked: (ids: string[]) =>
+      ids.some((p) => denied.has(p) || data!.some((m) => ids.includes(m.id) && m.blocked?.includes(p))),
+  }
+}
+async function contactSettings(id: string, d: any) {
+  const { data: self, error } = await db
+    .from('bb_members')
+    .select('id,profile,revision')
+    .eq('id', id)
+    .maybeSingle()
+  requireThat(self && !error, 'Sign in again.', 401)
+  const ids: string[] = self.profile.blocked || []
+  if (d.action === 'blocks') {
+    if (!ids.length) return reply([])
+    const names = await db.from('bb_members').select('id,handle').in('id', ids)
+    requireThat(!names.error, 'Unable to load blocked members.', 503)
+    return reply(
+      ids.map((owner) => ({
+        owner,
+        handle: names.data?.find((m) => m.id === owner)?.handle || 'Deleted member',
+      })),
+    )
+  }
+  let owner = d.owner
+  if (d.token) {
+    requireThat(uuid(d.token) && d.action === 'block')
+    const room = await db
+      .from('bb_rooms')
+      .select('participants')
+      .eq('id', d.token)
+      .contains('participants', [id])
+      .maybeSingle()
+    requireThat(room.data && !room.error, 'Room unavailable.', 403)
+    owner = room.data!.participants[num(d.subject, room.data!.participants.length - 1)]
+  }
+  requireThat(uuid(owner) && owner !== id, 'Select another member.')
+  const block = d.action === 'block'
+  if (ids.includes(owner) === block) return reply({ ok: true })
+  await limit('contacts:' + day() + ':' + id, 100)
+  if (block) {
+    requireThat(ids.length < 250, 'Contact support for help managing your block list.')
+    const target = await db.from('bb_members').select('id').eq('id', owner).maybeSingle()
+    requireThat(target.data && !target.error, 'Member unavailable.', 404)
+  }
+  const blocked = block ? [...ids, owner] : ids.filter((x) => x !== owner)
+  const changed = await db
+    .from('bb_members')
+    .update({ profile: { ...self.profile, blocked }, revision: self.revision + 1 })
+    .eq('id', id)
+    .eq('revision', self.revision)
+    .select('id')
+    .maybeSingle()
+  requireThat(changed.data && !changed.error, 'Account changed. Reload and try again.', 409)
   return reply({ ok: true })
 }
 async function report(
@@ -972,7 +1043,10 @@ async function durable(d: any, id: string) {
         t.agreed = false
       }
     }
-    return reply({ sessions })
+    const { denied } = await restrictions(id, peers)
+    return reply({
+      sessions: sessions.filter((t) => !t.snapshot.some((item: any) => denied.has(item.owner))),
+    })
   }
   if (d.action === 'seen') {
     requireThat(uuid(d.key))
@@ -1088,6 +1162,7 @@ async function handle(req: Request) {
   }
   if (jwt || a !== 'browse') requireThat(id, 'Sign in again.', 401)
   if (['draft', 'saveDraft', 'history', 'saveHistory', 'seen'].includes(a)) return durable(d, id!)
+  if (['blocks', 'block', 'unblock'].includes(a)) return contactSettings(id!, d)
   if (a === 'readWish') {
     requireThat(uuid(d.listing) && typeof d.found === 'string' && Number.isFinite(Date.parse(d.found)))
     const { error } = await db
@@ -1250,6 +1325,7 @@ async function handle(req: Request) {
       requireThat(d.revision === self.revision, 'Another tab made changes. Reload before saving.', 409)
       const changes = {
         ...profile(d.profile, id!),
+        ...(self.profile.blocked ? { blocked: self.profile.blocked } : {}),
         // Keep the browsing distance private and independent of negotiation limits.
         searchRadius: num(d.profile.searchRadius ?? self.profile.searchRadius ?? self.profile.radius, 500, 1),
         // Demo membership is provisioned separately. Never accept it from a form.
@@ -1269,6 +1345,26 @@ async function handle(req: Request) {
           changes.mine.some((x: any) => x.id === p.id && x.site === p.site),
         ),
       )
+      for (const item of changes.mine) {
+        const old = self.profile.mine.find((p: any) => p.id === item.id)
+        requireThat(
+          !hasContact(item) ||
+            (old &&
+              hasContact(old) &&
+              [
+                'title',
+                'desc',
+                'want',
+                'size',
+                'specialty',
+                'brand',
+                'kind',
+                'condition',
+                'turnaround',
+              ].every((k) => old[k] === (item as any)[k])),
+          'Use Messages instead of putting an email address or phone number in your listing.',
+        )
+      }
       const { data, error } = await db.rpc('bb_commit', {
         changes,
         versions: { [id!]: d.revision },
@@ -1296,6 +1392,7 @@ async function handle(req: Request) {
             (d.site === 'littleagain' ? p.site === 'littleagain' : !p.site) &&
             !p.hidden &&
             m.id !== id &&
+            (!self || !disconnected([self, m])) &&
             !held.has(p.id) &&
             (!self?.profile.demo || m.profile.demo),
         )
@@ -1373,6 +1470,7 @@ async function handle(req: Request) {
     )
     const people = participants.map((m) => m.id)
     requireThat(people[0] === id && new Set(people).size === people.length, 'Invalid participants.', 403)
+    requireThat(!disconnected(participants), 'This exchange is unavailable.', 403)
     const cash = d.cash != null
     const delta = d.adjustment ?? 0
     requireThat(Number.isInteger(delta) && Math.abs(delta) <= 1000)
@@ -1559,15 +1657,22 @@ async function handle(req: Request) {
         .order('updated', { ascending: false })
         .limit(150)
       requireThat(!error, 'Could not check notifications.', 503)
-      const notices = await db.from('bb_history').select('id').eq('member', id).eq('unread', true)
+      const { denied } = await restrictions(id!)
+      const notices = await db
+        .from('bb_history')
+        .select('id,entry->snapshot')
+        .eq('member', id)
+        .eq('unread', true)
       requireThat(!notices.error, 'Unable to load agent notices.', 503)
-      const drafts = notices.data!.map((r: any) => ({
-        key: r.id,
-        version: 1,
-        title: 'Review a possible direct swap',
-        kind: 'Agent proposal',
-        away: true,
-      }))
+      const drafts = notices
+        .data!.filter((r) => !r.snapshot?.some((item: any) => denied.has(item.owner)))
+        .map((r: any) => ({
+          key: r.id,
+          version: 1,
+          title: 'Review a possible direct swap',
+          kind: 'Agent proposal',
+          away: true,
+        }))
       const alerts: any[] = []
       if (d.wishlist === true) {
         const hits = await db
@@ -1593,6 +1698,7 @@ async function handle(req: Request) {
               const item = seller?.mine.find((p: any) => p.id === h.listing)
               if (
                 !item ||
+                denied.has(h.seller) ||
                 h.seller === id ||
                 !!owner.demo !== !!seller.demo ||
                 item.hidden ||
@@ -1618,7 +1724,11 @@ async function handle(req: Request) {
         drafts.concat(
           alerts,
           data!
-            .filter((row: any) => unread(row.id, row, row.participants.indexOf(id)))
+            .filter(
+              (row: any) =>
+                !row.participants.some((p: string) => denied.has(p)) &&
+                unread(row.id, row, row.participants.indexOf(id)),
+            )
             .map((row: any) => ({
               key: row.id,
               version: row.version,
@@ -1635,12 +1745,14 @@ async function handle(req: Request) {
     }
     const { data, error } = await rooms.order('updated', { ascending: false })
     requireThat(!error, 'Could not load inbox.', 503)
+    const { denied } = await restrictions(id!)
     const scores = await reputations(data!.flatMap((row) => row.participants).filter((p) => p !== id))
     return reply(
       data!.map(({ id: key, participants, room: r }) => ({
         key,
         token: key,
-        unread: !!unread(key, r, participants.indexOf(id)),
+        unread:
+          !participants.some((p: string) => denied.has(p)) && !!unread(key, r, participants.indexOf(id)),
         ...(r.detailPair
           ? { detailState: questionState(r), detailField: r.detailField, asking: id === participants[0] }
           : {}),
@@ -1665,7 +1777,10 @@ async function handle(req: Request) {
             : [],
         ),
         other: r.names.filter((_: any, j: number) => j !== participants.indexOf(id)).join(', '),
-        pending: r.status === 'Awaiting approval' && !r.approved.includes(participants.indexOf(id)),
+        pending:
+          !participants.some((p: string) => denied.has(p)) &&
+          r.status === 'Awaiting approval' &&
+          !r.approved.includes(participants.indexOf(id)),
       })),
     )
   }
@@ -1713,6 +1828,8 @@ async function handle(req: Request) {
     )
     return reply({ ok: true })
   }
+  const contact = await restrictions(id!, participants)
+  const locked = contact.locked(participants)
   if (a === 'read') {
     const { error } = await db.rpc('bb_mark_read', { who: id, which: d.token, seen: r.version })
     requireThat(!error, 'Unable to load activity.', 503)
@@ -1724,6 +1841,8 @@ async function handle(req: Request) {
     return reply({
       room: {
         ...r,
+        contactClosed: locked,
+        blockedSeats: participants.flatMap((p: string, i: number) => (contact.mine.includes(p) ? [i] : [])),
         expires: until(r),
         ...(r.detailPair ? { detailState: questionState(r) } : {}),
         reviewUntil: deadline(data.completed_at),
@@ -1733,6 +1852,11 @@ async function handle(req: Request) {
       seat,
     })
   }
+  requireThat(
+    !locked || !['message', 'approve', 'answerDetail'].includes(a),
+    'Contact is unavailable in this room.',
+    403,
+  )
   requireThat(!r.closed, 'This room is closed.', 409)
   if (until(r) && until(r) <= Date.now()) {
     await db.rpc('bb_expire')
@@ -1787,7 +1911,16 @@ async function handle(req: Request) {
     409,
   )
   requireThat(changed?.length, 'Room changed. Review and try again.', 409)
-  return reply({ room: { ...r, expires: until(r), reviewUntil: deadline(changed![0].completed_at) }, seat })
+  return reply({
+    room: {
+      ...r,
+      contactClosed: locked,
+      blockedSeats: participants.flatMap((p: string, i: number) => (contact.mine.includes(p) ? [i] : [])),
+      expires: until(r),
+      reviewUntil: deadline(changed![0].completed_at),
+    },
+    seat,
+  })
 }
 Deno.serve(async (req) => {
   try {

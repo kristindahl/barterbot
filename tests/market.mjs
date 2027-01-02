@@ -4,7 +4,17 @@ import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 
-import { places, windows, categories, service, miles, styles, localGap, pricePoints } from '../public/matching.js'
+import {
+  places,
+  windows,
+  categories,
+  service,
+  miles,
+  styles,
+  localGap,
+  hasContact,
+  pricePoints,
+} from '../public/matching.js'
 const root = fileURLToPath(new URL('../public', import.meta.url))
 const code = stripTypeScriptTypes(
   fs.readFileSync(root + '/../backend/index.ts', 'utf8').replace(/^import \{[^}]*\} from .*$/gm, ''),
@@ -80,8 +90,14 @@ const db = {
         user ??= { ...row, revision: 1 }
         return {}
       },
-      select() {
+      in(k, values) {
+        this.data = this.data.filter((row) => values.includes(row[k]))
+        return this
+      },
+      select(fields) {
         this.data = [user, ...others]
+        if (fields === 'id,profile->blocked')
+          this.data = this.data.map((m) => ({ id: m.id, blocked: m.profile.blocked }))
         return this
       },
       eq(k, x) {
@@ -113,10 +129,24 @@ new Function(
   'miles',
   'styles',
   'localGap',
+  'hasContact',
   'pricePoints',
   'fetch',
   code,
-)(Deno, () => db, places, windows, categories, service, miles, styles, localGap, pricePoints, mockFetch)
+)(
+  Deno,
+  () => db,
+  places,
+  windows,
+  categories,
+  service,
+  miles,
+  styles,
+  localGap,
+  hasContact,
+  pricePoints,
+  mockFetch,
+)
 const call = async (action, fields = {}, status = 200, auth = true) => {
   const response = await handler(
     new Request(site, {

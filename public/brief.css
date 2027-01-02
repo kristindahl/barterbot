@@ -672,3 +672,28 @@ button.wish-action.remove {
 .agent-layout .row:has(.wish-action) {
   flex-wrap: wrap;
 }
+
+.block-list > div,.listing-help {display:flex; flex-wrap:wrap; align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-top:1px solid #8885;margin-top:12px}
+.block-list strong,.trade-warning,.pickup-guide,.publish-note {overflow-wrap:anywhere}
+dialog .publish-note,.pickup-guide {display:block;line-height:1.45;letter-spacing:0;font-size:14px;font-weight:400;margin:12px 0}
+.trade-warning {padding:12px 15px;line-height:1.5;font-size:15px;background:#fff3cc;color:#45320d;border-radius:8px}
+.trade-warning strong {display:block}
+.pickup-guide summary{font-weight:600;padding:12px 0;cursor:pointer}
+.pickup-guide a{text-decoration:underline}
+@media(max-width:540px){
+  .roombody .rooms>* {min-width:0}
+  .roombody #terms .seat,.roombody #terms .flow{flex-wrap:wrap;gap:8px}
+  .roombody #terms,.roombody .bubble,.roombody #role{overflow-wrap:anywhere}
+  .roombody #send textarea,dialog form input:not([type=radio],[type=checkbox]),dialog form select,dialog form textarea{font-size:16px;min-width:0}
+  dialog .block-list button,.listing-help button,dialog .close,dialog .round{min-width:44px;min-height:44px}
+}
+@media(max-width:540px){
+  dialog #previews button.remove svg{width:28px;height:28px;padding:4px;right:3px;top:3px}
+  dialog #previews img{width:80px;height:80px}
+  dialog #post #photo-strip button {width:40px; height:40px; font-size:22px; line-height:1; display:grid; place-items:center}
+  dialog #post small{font-size:14px;font-weight:400;letter-spacing:0;line-height:1.45}
+  dialog #post .row{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+  dialog #post input[type=file]{font-size:14px}
+  header:has(.member-nav) nav.member-nav button.plain,.bar nav:has([data-do=talk]) button[data-do]{min-height:44px}
+  .roombody #send button,.roombody #terms button.wide{min-height:44px}
+}

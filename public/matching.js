@@ -134,6 +134,15 @@ export function eligible(me, roster, target, prefs) {
   )
   return { local, incoming: rankOffers(me, incoming, prefs) }
 }
+// Do not publish common email or North American phone formats through listing fields.
+export function hasContact(item) {
+  return ['title', 'desc', 'want', 'size', 'specialty', 'brand', 'kind', 'condition', 'turnaround'].some(
+    (k) =>
+      /[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b(?:\+?1[ .-]?)?\(?[2-9]\d{2}\)?[ .-]?[2-9]\d{2}[ .-]?\d{4}\b/i.test(
+        item[k] || '',
+      ),
+  )
+}
 export function brief({ id, title, cat, value, condition, method, kind, size, specialty }) {
   return { id, title, cat, value, condition, method, kind, size, specialty }
 }
